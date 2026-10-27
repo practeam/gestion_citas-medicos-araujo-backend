@@ -5,6 +5,7 @@ from app.modules.roles.role_router import router as roles_router
 from app.modules.special_conditions.special_condition_router import (
     router as special_conditions_router,
 )
+from app.modules.specialties.specialty_router import router as specialties_router
 
 api_router = APIRouter()
 
@@ -13,3 +14,4 @@ api_router.include_router(roles_router, prefix="/roles", tags=["Roles"])
 api_router.include_router(
     special_conditions_router, prefix="/special-conditions", tags=["Special conditions"]
 )
+api_router.include_router(specialties_router, prefix="/specialties", tags=["Specialties"])
