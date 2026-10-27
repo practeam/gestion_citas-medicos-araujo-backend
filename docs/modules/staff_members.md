@@ -1,0 +1,40 @@
+# Módulo `staff_members`
+
+## Propósito
+
+Registro y administración del personal (spec 08). Cada miembro del personal referencia una persona existente; los datos personales viven solo en `person`. Ruta pública: `/staff`.
+
+## Persistencia
+
+`staff_member` (`id`, `person_id` único, `employee_number` único opcional, `hire_date`, `is_active`, `created_at`, `updated_at`, más `employment_status` del modelo original, que **no se expone**). `employee_number`, `is_active` y la auditoría se añadieron en la migración 0002 (ADR-005). `staff_role` y `staff_specialty` solo tienen modelo.
+
+## Endpoints
+
+Prefijo `/api/v1/staff`, envoltorio común de la Skill 02.
+
+| Método | Ruta | Éxito | Errores |
+|---|---|---|---|
+| POST | `/staff` | 201 | 409, 422 |
+| GET | `/staff` | 200 | 422 |
+| GET | `/staff/{staff_id}` | 200 | 404, 422 |
+| PATCH | `/staff/{staff_id}` | 200 | 404, 409, 422 |
+| PATCH | `/staff/{staff_id}/status` | 200 | 404, 422 |
+
+- Las respuestas incluyen `person` (resumen) leído de `person`.
+- **Listado:** `name`, `document_number` (exacto), `employee_number` (exacto), `is_active`, `sort_by` (`id`, `created_at`, `employee_number`, `last_name`), `order`, paginación.
+- **PATCH:** solo `employee_number` y `hire_date` (parcial; `null` los borra).
+
+## Reglas de negocio
+
+- Igual que `patients`: la persona debe existir (422) y estar activa (409), y no puede tener dos registros de personal (409, respaldado por `UNIQUE`). `employee_number` normalizado y único (409), informado por el cliente.
+- Registrar personal **no** asigna roles, especialidades ni clínicas, ni crea credenciales de acceso.
+- Desactivar el personal no desactiva a la persona ni borra datos.
+- `is_active` (spec 08) y `employment_status` (modelo original) coexisten sin relación definida: ver ADR-005.
+
+## Errores y logs
+
+`StaffMemberNotFoundError` (404), `StaffMemberPersonNotFoundError` (422), `StaffMemberPersonInactiveError` (409), `StaffMemberAlreadyExistsError` (409), `EmployeeNumberAlreadyExistsError` (409). Eventos `staff_member.created|updated|status_changed`.
+
+## Pruebas
+
+`tests/integration/test_staff_api.py`.

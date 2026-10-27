@@ -14,6 +14,7 @@
 |---|---|
 | `NotFoundError` y sus subclases | 404 |
 | `ConflictError` y sus subclases | 409 |
+| `UnprocessableEntityError` y sus subclases (regla de dominio incumplida) | 422 |
 | Validación de la solicitud (Pydantic/FastAPI) | 422 |
 | Ruta inexistente / método no permitido | 404 / 405 |
 | Cualquier otra excepción | 500 (mensaje genérico) |

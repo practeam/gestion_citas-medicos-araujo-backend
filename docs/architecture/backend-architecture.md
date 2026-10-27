@@ -44,14 +44,21 @@ sistema_gestion_citas/
 │   │   └── architecture-decisions.md
 │   ├── modules/
 │   │   ├── roles.md
-│   │   └── permissions.md
+│   │   ├── permissions.md
+│   │   ├── special_conditions.md
+│   │   ├── specialties.md
+│   │   ├── clinics.md
+│   │   ├── persons.md
+│   │   ├── patients.md
+│   │   └── staff_members.md
 │   ├── integrations/                # [cascarón]
 │   └── development/
 │       └── conventions.md
 ├── alembic/
 │   ├── env.py                       # importa todos los modelos
 │   └── versions/
-│       └── 0001_initial_schema.py   # las 22 entidades (spec 00)
+│       ├── 0001_initial_schema.py   # las 22 entidades (spec 00)
+│       └── 0002_extend_entities_for_specs_03_08.py   # ADR-005
 ├── scripts/                         # [cascarón]
 ├── src/
 │   └── app/
@@ -62,7 +69,7 @@ sistema_gestion_citas/
 │       │       └── request_logging_middleware.py   # X-Request-ID, resultado y duración
 │       ├── core/
 │       │   ├── config.py            # configuración (Settings)
-│       │   ├── exceptions.py        # AppError, NotFoundError, ConflictError
+│       │   ├── exceptions.py        # AppError, NotFoundError, ConflictError, UnprocessableEntityError
 │       │   ├── exception_handlers.py   # errores → envoltorio común
 │       │   ├── logging/
 │       │   │   ├── logging_config.py   # formato JSON, redacción de campos sensibles
@@ -75,9 +82,10 @@ sistema_gestion_citas/
 │       │   │   ├── base.py          # Base, convención de nombres, TimestampMixin
 │       │   │   └── session.py       # engine, SessionLocal, get_db
 │       │   ├── schemas/
-│       │   │   └── api_response.py  # ApiResponse, ApiData, error_responses
+│       │   │   ├── api_response.py  # ApiResponse, ApiData, error_responses
+│       │   │   └── contact.py       # PhoneNumber, EmailAddress
 │       │   ├── pagination/
-│       │   │   └── page.py          # PageParams, PageResult
+│       │   │   └── page.py          # PageParams, PageResult, SortOrder
 │       │   ├── datetime/            # [cascarón]
 │       │   └── utils/               # [cascarón]
 │       ├── modules/                 # ver module-responsibilities.md
@@ -90,6 +98,8 @@ sistema_gestion_citas/
 │       │   │   ├── repositories/
 │       │   │   └── services/
 │       │   ├── permissions/         # módulo completo (spec 02), misma estructura que roles
+│       │   ├── special_conditions/, specialties/, clinics/, persons/   # módulos completos (specs 03-06)
+│       │   ├── patients/, staff_members/                               # specs 07-08; usan PersonService
 │       │   └── <otros módulos>/models/   # solo modelos por ahora (spec 00)
 │       └── bootstrap/
 │           └── container.py         # [cascarón]

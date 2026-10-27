@@ -18,7 +18,7 @@ Prefijo `/api/v1/patients`, envoltorio común de la Skill 02.
 | GET | `/patients` | 200 | 422 |
 | GET | `/patients/{patient_id}` | 200 | 404, 422 |
 | PATCH | `/patients/{patient_id}` | 200 | 404, 409, 422 |
-| PATCH | `/patients/{patient_id}/status` | 200 | 404, 409, 422 |
+| PATCH | `/patients/{patient_id}/status` | 200 | 404, 422 |
 
 - Las respuestas incluyen `person` (resumen: nombres, documento, estado) leído de `person`, sin duplicarlo.
 - **Listado:** `name` (nombre/apellidos de la persona), `document_number` (exacto), `patient_number` (exacto), `is_active`, `sort_by` (`id`, `created_at`, `patient_number`, `last_name`), `order`, paginación.

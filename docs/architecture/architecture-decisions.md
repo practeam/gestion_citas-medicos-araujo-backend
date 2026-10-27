@@ -25,6 +25,13 @@
 - **Estado:** aceptada.
 - **Decisión:** los errores funcionales heredan de `AppError` (`core/exceptions.py`) y los manejadores globales los convierten al envoltorio común de la Skill 02. Los errores de validación (422), de rutas/métodos (404/405) y los inesperados (500, mensaje genérico) usan el mismo envoltorio. El middleware asigna `request_id` (cabecera `X-Request-ID`) y registra resultado y duración; el traceback se registra una sola vez, en el manejador de errores inesperados.
 
+## ADR-005: Ampliación del modelo de datos según las specs 03-08
+
+- **Estado:** aceptada (autorizada por el responsable del proyecto al detectarse la discrepancia).
+- **Contexto:** las specs 03 a 08 exigen campos que el modelo de datos original no tenía.
+- **Decisión:** la migración `0002` es aditiva e incluye: `special_condition` (+`is_active`, `created_at`, `updated_at`); `specialty` (+`created_at`, `updated_at`); `clinic` (+`description`, `address` obligatoria, `phone`, `email`, auditoría, `name` único); `person` (`document_type`/`document_number` opcionales con `CHECK` ambos-o-ninguno, +`address`); `patient` (+`patient_number` único, `is_active`, auditoría); `staff_member` (+`employee_number` único, `is_active`, auditoría). Se conservan las columnas originales.
+- **Consecuencias:** el downgrade de `person` falla si existen personas sin documento. Las columnas originales no cubiertas por las specs (`clinic.time_zone`, `patient.registered_at`, `patient.allows_reminders`, `staff_member.employment_status`) no se exponen en la API y conservan su valor por defecto.
+
 ## Decisiones de la spec 00 aplicadas con un valor provisional
 
 Estas decisiones no estaban definidas en el modelo de datos. Se aplicó la opción más conservadora para no bloquear la estructura; **requieren confirmación**.
@@ -48,3 +55,16 @@ Estas decisiones no estaban definidas en el modelo de datos. Se aplicó la opci�
 ### Discrepancias entre el diagrama y el documento de texto
 
 El diagrama de relaciones usa en `clinic` los nombres `nombre`, `zona_horaria` y `estado`, y omite `quantity` en `appointment_detail`. Se siguió el documento de texto (`name`, `time_zone`, `is_active`, `quantity`), que cumple las convenciones de la spec 00 (inglés, `snake_case`).
+
+### Decisiones provisionales de las specs 02-08
+
+| Tema | Valor aplicado | Pendiente |
+|---|---|---|
+| Unicidad de nombres de catálogo (`role`, `special_condition`, `specialty`, `clinic`) | Sin distinguir mayúsculas ni espacios externos; se conserva la capitalización enviada | Confirmar la política (p. ej. guardar siempre en minúsculas). |
+| `patient_number` y `employee_number` | Opcionales, informados por el cliente, normalizados (mayúsculas) y únicos; sin generación automática | Política de generación. |
+| `staff_member.is_active` vs `employment_status` | Ambas columnas coexisten; la API solo usa `is_active` | Relación entre ambas. |
+| Persona inexistente al registrar paciente/personal | 422 (dato inválido del cuerpo); persona inactiva o ya registrada → 409 | Confirmar los códigos. |
+| Búsqueda por documento | Coincidencia exacta tras normalizar (privacidad) | Si se requiere búsqueda parcial. |
+| Datos iniciales (roles, permisos, etc.) | No se cargan | Mecanismo controlado de datos iniciales. |
+| Autorización de los endpoints | No implementada (fuera de alcance de las specs) | Spec de autenticación/autorización. |
+
