@@ -11,6 +11,7 @@ from app.modules.roles.role_permission_router import router as role_permission_r
 from app.modules.roles.role_router import router as roles_router
 from app.modules.staff_members.staff_member_router import router as staff_router
 from app.modules.staff_members.staff_role_router import router as staff_role_router
+from app.modules.staff_members.staff_specialty_router import router as staff_specialty_router
 from app.modules.special_conditions.special_condition_router import (
     router as special_conditions_router,
 )
@@ -31,3 +32,4 @@ api_router.include_router(staff_router, prefix="/staff", tags=["Staff"])
 api_router.include_router(staff_role_router, tags=["Staff roles"])
 api_router.include_router(role_permission_router, tags=["Role permissions"])
 api_router.include_router(patient_special_condition_router, tags=["Patient special conditions"])
+api_router.include_router(staff_specialty_router, tags=["Staff specialties"])
