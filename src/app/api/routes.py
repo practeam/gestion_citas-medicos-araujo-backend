@@ -2,6 +2,9 @@ from fastapi import APIRouter
 
 from app.modules.clinics.clinic_router import router as clinics_router
 from app.modules.patients.patient_router import router as patients_router
+from app.modules.patients.patient_special_condition_router import (
+    router as patient_special_condition_router,
+)
 from app.modules.permissions.permission_router import router as permissions_router
 from app.modules.persons.person_router import router as persons_router
 from app.modules.roles.role_permission_router import router as role_permission_router
@@ -27,3 +30,4 @@ api_router.include_router(patients_router, prefix="/patients", tags=["Patients"]
 api_router.include_router(staff_router, prefix="/staff", tags=["Staff"])
 api_router.include_router(staff_role_router, tags=["Staff roles"])
 api_router.include_router(role_permission_router, tags=["Role permissions"])
+api_router.include_router(patient_special_condition_router, tags=["Patient special conditions"])
