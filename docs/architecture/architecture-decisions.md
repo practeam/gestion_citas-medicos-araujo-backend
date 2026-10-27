@@ -32,6 +32,18 @@
 - **Decisión:** la migración `0002` es aditiva e incluye: `special_condition` (+`is_active`, `created_at`, `updated_at`); `specialty` (+`created_at`, `updated_at`); `clinic` (+`description`, `address` obligatoria, `phone`, `email`, auditoría, `name` único); `person` (`document_type`/`document_number` opcionales con `CHECK` ambos-o-ninguno, +`address`); `patient` (+`patient_number` único, `is_active`, auditoría); `staff_member` (+`employee_number` único, `is_active`, auditoría). Se conservan las columnas originales.
 - **Consecuencias:** el downgrade de `person` falla si existen personas sin documento. Las columnas originales no cubiertas por las specs (`clinic.time_zone`, `patient.registered_at`, `patient.allows_reminders`, `staff_member.employment_status`) no se exponen en la API y conservan su valor por defecto.
 
+## ADR-006: `clinic` no interviene en la disponibilidad de las citas
+
+- **Estado:** aceptada (decisión del responsable del proyecto sobre el diagrama entidad-relación).
+- **Contexto:** la spec 17 exigía validar la cita contra la disponibilidad de la clínica, pero en el modelo `clinic` no se relaciona con `appointment` ni con `staff_member`.
+- **Decisión:** se modificó `specs/17-appointment.md`. La disponibilidad de una cita se calcula solo con los datos del personal (horarios semanales, overrides, excepciones y citas) en `AvailabilityService`. Los horarios semanales del personal se interpretan con `APP_TIMEZONE` (por defecto `America/Lima`) en lugar de `clinic.time_zone`.
+- **Consecuencias:** no se aplican las reglas de las specs 14 y 16 que dependían de la clínica (el horario del personal no se intersecta con el de la clínica; un override de personal no se limita a la apertura de la clínica) ni las excepciones de clínica sobre las citas. Los horarios, excepciones y overrides de clínica se administran y se pueden calcular con `clinic_intervals`, pero no condicionan citas.
+
+## ADR-007: Fechas-hora siempre en UTC con zona horaria obligatoria en la entrada
+
+- **Estado:** aceptada.
+- **Decisión:** `UTCDateTime` (tipo de columna) y `UTCDatetime` (schema de entrada) normalizan a UTC y exigen zona horaria. Evita que SQLite (pruebas) pierda el offset y garantiza que el mismo instante se devuelva igual en creación y lectura.
+
 ## Decisiones de la spec 00 aplicadas con un valor provisional
 
 Estas decisiones no estaban definidas en el modelo de datos. Se aplicó la opción más conservadora para no bloquear la estructura; **requieren confirmación**.
@@ -67,4 +79,25 @@ El diagrama de relaciones usa en `clinic` los nombres `nombre`, `zona_horaria` y
 | Búsqueda por documento | Coincidencia exacta tras normalizar (privacidad) | Si se requiere búsqueda parcial. |
 | Datos iniciales (roles, permisos, etc.) | No se cargan | Mecanismo controlado de datos iniciales. |
 | Autorización de los endpoints | No implementada (fuera de alcance de las specs) | Spec de autenticación/autorización. |
+
+### Decisiones provisionales de las specs 09-21
+
+| Tema | Valor aplicado | Pendiente |
+|---|---|---|
+| Rutas de relaciones | Se usan las de las specs (`/staff-members/...`, `/roles/{id}/permissions`, `/patients/{id}/special-conditions`) aunque el CRUD del personal esté en `/staff` | Unificar el prefijo si se desea. |
+| Rol, permiso, condición o especialidad inexistente en el cuerpo/ruta de relación | Recurso en la ruta → 404; referencia en el cuerpo → 422 | Confirmar los códigos. |
+| Condición o especialidad inactiva ya asignada | La asociación existente se conserva y sus notas pueden editarse; no se asignan nuevas | Confirmar. |
+| Excepciones de horario | Lista cerrada `closure`, `absence`, `maintenance`, `other`; sin `DELETE` ni cancelación (exigiría cambio de esquema) | Valores definitivos y política de cancelación. |
+| Overrides activos solapados del mismo objetivo | Se rechazan (409) | — (recomendación de la spec). |
+| Citas: estados que bloquean agenda | `pending` y `confirmed` | Confirmar que `pending` deba bloquear. |
+| Citas: concurrencia | Bloqueo `SELECT ... FOR UPDATE` por trabajador; **no probado en PostgreSQL** (solo SQLite) y sin restricción de exclusión | Probar en PostgreSQL; valorar `EXCLUDE USING gist`. |
+| Citas: auditoría de reprogramación | No existe infraestructura de auditoría; no se guarda | Definir. |
+| Detalles de cita: precio | Solo el precio base del procedimiento (si se envía otro: 422); sin precios negociados | Política de precios personalizados y su autorización. |
+| Detalles de cita: duración reservada | Debe ser ≥ suma de los detalles; el intervalo no se recalcula solo | Si debe recalcularse automáticamente. |
+| Procedimientos | Sin API (no hay spec); `ProcedureService` solo lee | Spec del catálogo. |
+| Mensajes salientes | `sender_type` ∈ `ai`, `staff`; contenido máx. 4096; no se bloquean en conversaciones cerradas | Confirmar. |
+| Webhook de mensajes entrantes | **No implementado** (contrato y firma del proveedor sin definir) | Spec de integración. |
+| `external_message_id` | Idempotencia en la aplicación por conversación; sin índice único parcial | Ámbito de unicidad según el proveedor. |
+| Asignar conversación cerrada | Rechazado (409) | Confirmar. |
+| Autenticación/autorización | No implementada; asignar o tener rol no concede acceso | Spec de seguridad. |
 

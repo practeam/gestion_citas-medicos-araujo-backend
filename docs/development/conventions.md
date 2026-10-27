@@ -26,3 +26,8 @@ Las excepciones funcionales de un módulo heredan de `AppError` (o de una de sus
 - `tests/unit/`: lógica aislada (schemas, formateo).
 - `tests/integration/`: API con SQLite en memoria y restricciones del esquema. SQLite **no** sustituye una prueba contra PostgreSQL.
 - Ejecutar: `.venv\Scripts\python -m pytest`.
+
+## Fechas y horas
+
+- Toda fecha-hora (`TIMESTAMPTZ`) se guarda y devuelve en UTC; la entrada exige zona horaria (`UTCDatetime`). Las horas locales de los horarios semanales (`TIME`) se interpretan con `APP_TIMEZONE`.
+- Pruebas de concurrencia: la fixture normal usa SQLite en memoria; para hilos se usa SQLite en archivo con `BEGIN IMMEDIATE`. No sustituyen una prueba en PostgreSQL.

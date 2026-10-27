@@ -50,7 +50,11 @@ sistema_gestion_citas/
 │   │   ├── clinics.md
 │   │   ├── persons.md
 │   │   ├── patients.md
-│   │   └── staff_members.md
+│   │   ├── staff_members.md
+│   │   ├── schedules.md
+│   │   ├── availability.md
+│   │   ├── appointments.md
+│   │   └── conversations.md
 │   ├── integrations/                # [cascarón]
 │   └── development/
 │       └── conventions.md
@@ -58,7 +62,8 @@ sistema_gestion_citas/
 │   ├── env.py                       # importa todos los modelos
 │   └── versions/
 │       ├── 0001_initial_schema.py   # las 22 entidades (spec 00)
-│       └── 0002_extend_entities_for_specs_03_08.py   # ADR-005
+│       ├── 0002_extend_entities_for_specs_03_08.py   # ADR-005
+│       └── 0003_conversation_assignment_active_unique.py   # spec 21
 ├── scripts/                         # [cascarón]
 ├── src/
 │   └── app/
@@ -80,10 +85,12 @@ sistema_gestion_citas/
 │       ├── shared/
 │       │   ├── database/
 │       │   │   ├── base.py          # Base, convención de nombres, TimestampMixin
-│       │   │   └── session.py       # engine, SessionLocal, get_db
+│       │   │   ├── session.py       # engine, SessionLocal, get_db
+│       │   │   └── types.py         # UTCDateTime
 │       │   ├── schemas/
 │       │   │   ├── api_response.py  # ApiResponse, ApiData, error_responses
-│       │   │   └── contact.py       # PhoneNumber, EmailAddress
+│       │   │   ├── contact.py       # PhoneNumber, EmailAddress
+│       │   │   └── temporal.py      # UTCDatetime (zona horaria obligatoria, UTC)
 │       │   ├── pagination/
 │       │   │   └── page.py          # PageParams, PageResult, SortOrder
 │       │   ├── datetime/            # [cascarón]
@@ -99,7 +106,9 @@ sistema_gestion_citas/
 │       │   │   └── services/
 │       │   ├── permissions/         # módulo completo (spec 02), misma estructura que roles
 │       │   ├── special_conditions/, specialties/, clinics/, persons/   # módulos completos (specs 03-06)
-│       │   ├── patients/, staff_members/                               # specs 07-08; usan PersonService
+│       │   ├── patients/, staff_members/                               # specs 07-12; usan PersonService
+│       │   ├── schedules/, availability/, appointments/, conversations/   # specs 13-21
+│       │   ├── procedures/          # solo modelo y lectura (sin spec)
 │       │   └── <otros módulos>/models/   # solo modelos por ahora (spec 00)
 │       └── bootstrap/
 │           └── container.py         # [cascarón]

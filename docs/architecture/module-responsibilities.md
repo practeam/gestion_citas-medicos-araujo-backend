@@ -6,20 +6,19 @@ Cada módulo agrupa las entidades del modelo de datos que comparten un dominio f
 
 | Módulo | Entidades (tablas) | Estado | Spec |
 |---|---|---|---|
-| `roles` | `role`, `role_permission` | Completo (modelos, endpoints, servicio, repositorio) | 01 |
+| `roles` | `role`, `role_permission` | Completo (incluye permisos del rol) | 01, 10 |
 | `permissions` | `permission` | Completo (modelo, endpoints, servicio, repositorio) | 02 |
 | `special_conditions` | `special_condition` | Completo (modelo, endpoints, servicio, repositorio) | 03 |
 | `specialties` | `specialty` | Completo (modelo, endpoints, servicio, repositorio) | 04 |
 | `clinics` | `clinic` | Completo (modelo, endpoints, servicio, repositorio) | 05 |
 | `persons` | `person` | Completo (modelo, endpoints, servicio, repositorio) | 06 |
-| `patients` | `patient`, `patient_special_condition` | Completo (modelo, endpoints, servicio, repositorio) | 07 |
-| `staff_members` | `staff_member`, `staff_role`, `staff_specialty` | Completo (modelo, endpoints, servicio, repositorio) | 08 |
-| `procedures` | `procedure` | Solo modelo | pendiente |
-| `appointments` | `appointment`, `appointment_detail` | Solo modelo | pendiente |
-| `schedules` | `clinic_schedule`, `staff_schedule`, `schedule_exception`, `schedule_override` | Solo modelo | pendiente |
-| `conversations` | `conversation`, `message`, `conversation_assignment` | Solo modelo | pendiente |
+| `patients` | `patient`, `patient_special_condition` | Completo (incluye condiciones especiales) | 07, 11 |
+| `staff_members` | `staff_member`, `staff_role`, `staff_specialty` | Completo (incluye roles y especialidades) | 08, 09, 12 |
+| `procedures` | `procedure` | Solo modelo y lectura (`ProcedureService`) | pendiente |
+| `appointments` | `appointment`, `appointment_detail` | Completo (specs 17 y 18) | 17, 18 |
+| `schedules` | `clinic_schedule`, `staff_schedule`, `schedule_exception`, `schedule_override` | Completo (specs 13 a 16) | 13-16 |
+| `conversations` | `conversation`, `message`, `conversation_assignment` | Completo (specs 19 a 21; sin webhook) | 19-21 |
 
-En `patients` y `staff_members`, "Completo" excluye las tablas de unión (`patient_special_condition`, `staff_role`, `staff_specialty`), que solo tienen modelo. "Solo modelo" significa que existe `models/` y la tabla está en la migración inicial; aún no hay router, servicio ni repositorio.
 
 ## Límites y dependencias
 
@@ -28,3 +27,6 @@ En `patients` y `staff_members`, "Completo" excluye las tablas de unión (`patie
 - Cuando un módulo necesite datos de otro, debe hacerlo mediante el servicio público del módulo propietario, no mediante su repositorio. Excepción documentada: `patients` y `staff_members` usan `PersonService` y, para listar por nombre, el helper de consulta `apply_name_search` de `persons` (hacen un `JOIN` de solo lectura con `person`).
 
 Ver el detalle de cada módulo implementado en `docs/modules/`.
+
+- Módulos nuevos: `availability` (sin tablas; cálculo único de disponibilidad), usado por `appointments`. `appointments` depende de `patients`, `staff_members` y `availability`; `conversations` depende de `persons` y `staff_members`; `schedules` depende de `clinics` y `staff_members`.
+- `clinic` no se relaciona con citas ni con personal (ADR-006).
