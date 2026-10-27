@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.modules.appointments.appointment_detail_router import router as appointment_detail_router
 from app.modules.appointments.appointment_router import router as appointment_router
 from app.modules.clinics.clinic_router import router as clinics_router
 from app.modules.schedules.clinic_schedule_router import router as clinic_schedule_router
@@ -43,3 +44,4 @@ api_router.include_router(staff_schedule_router, tags=["Staff schedules"])
 api_router.include_router(schedule_exception_router, tags=["Schedule exceptions"])
 api_router.include_router(schedule_override_router, tags=["Schedule overrides"])
 api_router.include_router(appointment_router, tags=["Appointments"])
+api_router.include_router(appointment_detail_router, tags=["Appointment details"])
