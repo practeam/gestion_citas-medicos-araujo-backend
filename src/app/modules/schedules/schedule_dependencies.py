@@ -1,0 +1,16 @@
+from fastapi import Depends
+from sqlalchemy.orm import Session
+
+from app.modules.schedules.services.weekly_schedule_service import (
+    ClinicScheduleService,
+    StaffScheduleService,
+)
+from app.shared.database.session import get_db
+
+
+def get_clinic_schedule_service(db: Session = Depends(get_db)) -> ClinicScheduleService:
+    return ClinicScheduleService(db)
+
+
+def get_staff_schedule_service(db: Session = Depends(get_db)) -> StaffScheduleService:
+    return StaffScheduleService(db)
