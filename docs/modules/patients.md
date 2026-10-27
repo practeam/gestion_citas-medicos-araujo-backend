@@ -39,3 +39,17 @@ Prefijo `/api/v1/patients`, envoltorio común de la Skill 02.
 ## Pruebas
 
 `tests/integration/test_patients_api.py`.
+
+## Condiciones especiales del paciente (spec 11)
+
+| Método | Ruta | Éxito | Errores |
+|---|---|---|---|
+| GET | `/patients/{id}/special-conditions` | 200 | 404 |
+| PUT | `/patients/{id}/special-conditions/{special_condition_id}` | 201 (nueva) / 200 (reemplazo) | 404, 409, 422 |
+| PATCH | `/patients/{id}/special-conditions/{special_condition_id}` | 200 | 404, 422 |
+| DELETE | `/patients/{id}/special-conditions/{special_condition_id}` | 200 | 404 |
+
+- **Estrategia de escritura:** `PUT` asigna o reemplaza las notas de forma idempotente (`{}` = sin notas); `PATCH` edita solo `notes` (exige que la relación exista; `{"notes": null}` las borra). Notas: máx. 1000 caracteres, no son un diagnóstico.
+- Una condición **inactiva** no se puede asignar (409); una relación existente conserva su historial y sus notas pueden seguir editándose.
+- No hay listado global de condiciones por paciente: la información clínica solo se consulta por paciente.
+- Quitar la relación no borra al paciente ni la condición del catálogo.

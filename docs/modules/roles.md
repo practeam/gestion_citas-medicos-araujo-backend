@@ -43,3 +43,16 @@ El detalle de los campos está en OpenAPI (`/docs`).
 ## Pruebas
 
 `tests/unit/test_role_schemas.py` y `tests/integration/test_roles_api.py` (nombre duplicado, nombre vacío, ID inexistente, desactivación, actualización parcial, paginación y filtros).
+
+## Permisos del rol (spec 10)
+
+| Método | Ruta | Éxito | Errores |
+|---|---|---|---|
+| GET | `/roles/{role_id}/permissions` | 200 | 404 |
+| POST | `/roles/{role_id}/permissions` (`{"permission_id": n}`) | 201 | 404, 409, 422 |
+| DELETE | `/roles/{role_id}/permissions/{permission_id}` | 200 | 404 |
+| GET | `/permissions/{permission_id}/roles` | 200 | 404 |
+
+- Rol y permiso deben existir (permiso inexistente en el cuerpo: 422) y **ambos** estar activos para asignar (409). Duplicados: 409 (PK compuesta como garantía final).
+- Desactivar un rol o un permiso **no** borra los vínculos: el listado los devuelve con `is_active: false` y la futura autorización deberá ignorarlos. Se pueden retirar aunque estén inactivos.
+- Solo administra datos; no hay middleware, tokens ni autenticación.

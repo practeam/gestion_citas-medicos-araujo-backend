@@ -38,3 +38,20 @@ Prefijo `/api/v1/staff`, envoltorio común de la Skill 02.
 ## Pruebas
 
 `tests/integration/test_staff_api.py`.
+
+## Relaciones del personal (specs 09 y 12)
+
+Rutas bajo `/api/v1/staff-members/{staff_member_id}/...` (la spec usa este prefijo; el CRUD del personal sigue en `/staff`).
+
+| Método | Ruta | Éxito | Errores |
+|---|---|---|---|
+| GET | `/staff-members/{id}/roles` | 200 | 404 |
+| POST | `/staff-members/{id}/roles` (`{"role_id": n}`) | 201 | 404, 409, 422 |
+| DELETE | `/staff-members/{id}/roles/{role_id}` | 200 | 404 |
+| GET | `/staff-members/{id}/specialties` | 200 | 404 |
+| PUT | `/staff-members/{id}/specialties/{specialty_id}` | 201 (nueva) / 200 (ya asignada) | 404, 409 |
+| DELETE | `/staff-members/{id}/specialties/{specialty_id}` | 200 | 404 |
+
+- **Roles (`staff_role`):** el rol debe existir (422 si no) y estar activo (409); la PK compuesta impide duplicados (409, también ante concurrencia). El listado oculta por defecto los roles que quedaron inactivos; `include_inactive=true` los muestra (auditoría). No se bloquea por `person.is_active` ni `employment_status` en esta fase. Los roles no se modifican por `PATCH /staff`.
+- **Especialidades (`staff_specialty`):** `PUT` es idempotente. Una especialidad inactiva no se asigna (409), pero una asociación existente se conserva. Es una asociación declarada, no una certificación.
+- Quitar una asociación elimina solo la fila de unión. Las tablas no tienen columnas adicionales.
