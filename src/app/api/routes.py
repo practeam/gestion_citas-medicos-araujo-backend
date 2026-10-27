@@ -5,6 +5,7 @@ from app.modules.patients.patient_router import router as patients_router
 from app.modules.permissions.permission_router import router as permissions_router
 from app.modules.persons.person_router import router as persons_router
 from app.modules.roles.role_router import router as roles_router
+from app.modules.staff_members.staff_member_router import router as staff_router
 from app.modules.special_conditions.special_condition_router import (
     router as special_conditions_router,
 )
@@ -21,3 +22,4 @@ api_router.include_router(specialties_router, prefix="/specialties", tags=["Spec
 api_router.include_router(clinics_router, prefix="/clinics", tags=["Clinics"])
 api_router.include_router(persons_router, prefix="/persons", tags=["Persons"])
 api_router.include_router(patients_router, prefix="/patients", tags=["Patients"])
+api_router.include_router(staff_router, prefix="/staff", tags=["Staff"])
