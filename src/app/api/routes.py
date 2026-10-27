@@ -11,6 +11,7 @@ from app.modules.patients.patient_router import router as patients_router
 from app.modules.patients.patient_special_condition_router import (
     router as patient_special_condition_router,
 )
+from app.modules.conversations.assignment_router import router as assignment_router
 from app.modules.conversations.conversation_router import router as conversation_router
 from app.modules.conversations.message_router import router as message_router
 from app.modules.permissions.permission_router import router as permissions_router
@@ -49,3 +50,4 @@ api_router.include_router(appointment_router, tags=["Appointments"])
 api_router.include_router(appointment_detail_router, tags=["Appointment details"])
 api_router.include_router(conversation_router, tags=["Conversations"])
 api_router.include_router(message_router, tags=["Messages"])
+api_router.include_router(assignment_router, tags=["Conversation assignments"])
