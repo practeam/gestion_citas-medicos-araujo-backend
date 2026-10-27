@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     app_env: str = "development"
     api_v1_prefix: str = "/api/v1"
     log_level: str = "INFO"
+    # Zona horaria con la que se interpretan los horarios semanales del personal (spec 17).
+    app_timezone: str = "America/Lima"
     database_url: str
 
 

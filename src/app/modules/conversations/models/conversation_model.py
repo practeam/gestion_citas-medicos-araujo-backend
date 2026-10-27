@@ -1,9 +1,10 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Identity, String, text
+from sqlalchemy import ForeignKey, Identity, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.shared.database.base import Base, TimestampMixin
+from app.shared.database.types import UTCDateTime
 
 
 class Conversation(TimestampMixin, Base):
@@ -14,6 +15,6 @@ class Conversation(TimestampMixin, Base):
     channel: Mapped[str] = mapped_column(String(30))
     status: Mapped[str] = mapped_column(String(30))
     started_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=text("CURRENT_TIMESTAMP")
+        UTCDateTime(), server_default=text("CURRENT_TIMESTAMP")
     )
-    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())

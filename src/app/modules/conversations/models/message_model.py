@@ -1,9 +1,10 @@
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Identity, Index, String, Text
+from sqlalchemy import CheckConstraint, ForeignKey, Identity, Index, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.shared.database.base import Base, TimestampMixin
+from app.shared.database.types import UTCDateTime
 
 
 class Message(TimestampMixin, Base):
@@ -22,6 +23,6 @@ class Message(TimestampMixin, Base):
     sender_type: Mapped[str] = mapped_column(String(20))
     content: Mapped[str] = mapped_column(Text)
     message_type: Mapped[str] = mapped_column(String(30), server_default="text")
-    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     delivery_status: Mapped[str] = mapped_column(String(30))
     external_message_id: Mapped[str | None] = mapped_column(String(255))
