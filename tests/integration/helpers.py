@@ -115,3 +115,8 @@ def make_procedure(
         session.add(procedure)
         session.commit()
         return procedure.id
+
+
+def make_conversation(client, person_id: int | None = None, channel: str = "whatsapp") -> int:
+    person_id = person_id or make_person(client)
+    return ok(client.post("/api/v1/conversations", json={"person_id": person_id, "channel": channel}), 201)["id"]
