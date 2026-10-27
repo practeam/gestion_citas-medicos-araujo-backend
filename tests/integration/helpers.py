@@ -102,14 +102,16 @@ def make_procedure(
     base_duration_minutes: int = 30,
     is_active: bool = True,
 ) -> int:
-    """Los procedimientos no tienen API todavía: se insertan directamente."""
+    """Los procedimientos no tienen API todavía: se insertan directamente con el modelo."""
+    from app.modules.procedures.models.procedure_model import Procedure
+
     with session_factory() as session:
-        result = session.execute(
-            text(
-                "INSERT INTO procedure (name, base_price, base_duration_minutes, is_active) "
-                "VALUES (:n, :p, :d, :a)"
-            ),
-            {"n": name or unique("proc"), "p": Decimal(base_price), "d": base_duration_minutes, "a": is_active},
+        procedure = Procedure(
+            name=name or unique("proc"),
+            base_price=Decimal(base_price),
+            base_duration_minutes=base_duration_minutes,
+            is_active=is_active,
         )
+        session.add(procedure)
         session.commit()
-        return result.lastrowid
+        return procedure.id
