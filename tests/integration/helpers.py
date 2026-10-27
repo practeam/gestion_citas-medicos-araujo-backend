@@ -73,14 +73,9 @@ def make_condition(client, name: str | None = None, active: bool = True) -> int:
     return condition_id
 
 
-def make_clinic(client, name: str | None = None, time_zone: str | None = None) -> int:
-    clinic_id = ok(
-        client.post("/api/v1/clinics", json={"name": name or unique("sede"), "address": "Av. 1"}), 201
-    )["id"]
-    if time_zone:
-        raise_if_no_tz = time_zone  # la zona horaria no se expone en la API: se fija por SQL
-        _ = raise_if_no_tz
-    return clinic_id
+def make_clinic(client, name: str | None = None) -> int:
+    body = {"name": name or unique("sede"), "address": "Av. 1"}
+    return ok(client.post("/api/v1/clinics", json=body), 201)["id"]
 
 
 def set_clinic_time_zone(session_factory, clinic_id: int, time_zone: str) -> None:
