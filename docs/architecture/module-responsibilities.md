@@ -7,7 +7,7 @@ Cada módulo agrupa las entidades del modelo de datos que comparten un dominio f
 | Módulo | Entidades (tablas) | Estado | Spec |
 |---|---|---|---|
 | `roles` | `role`, `role_permission` | Completo (modelos, endpoints, servicio, repositorio) | 01 |
-| `permissions` | `permission` | Solo modelo | 02 |
+| `permissions` | `permission` | Completo (modelo, endpoints, servicio, repositorio) | 02 |
 | `special_conditions` | `special_condition` | Solo modelo | 03 |
 | `specialties` | `specialty` | Solo modelo | 04 |
 | `clinics` | `clinic` | Solo modelo | 05 |

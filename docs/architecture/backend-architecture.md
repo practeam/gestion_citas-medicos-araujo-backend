@@ -43,7 +43,8 @@ sistema_gestion_citas/
 │   │   ├── module-responsibilities.md
 │   │   └── architecture-decisions.md
 │   ├── modules/
-│   │   └── roles.md
+│   │   ├── roles.md
+│   │   └── permissions.md
 │   ├── integrations/                # [cascarón]
 │   └── development/
 │       └── conventions.md
@@ -88,6 +89,7 @@ sistema_gestion_citas/
 │       │   │   ├── schemas/         # role_request.py, role_response.py
 │       │   │   ├── repositories/
 │       │   │   └── services/
+│       │   ├── permissions/         # módulo completo (spec 02), misma estructura que roles
 │       │   └── <otros módulos>/models/   # solo modelos por ahora (spec 00)
 │       └── bootstrap/
 │           └── container.py         # [cascarón]
