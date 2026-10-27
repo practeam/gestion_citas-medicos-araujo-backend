@@ -17,3 +17,10 @@ class NotFoundError(AppError):
 class ConflictError(AppError):
     status_code = 409
     default_message = "La operación entra en conflicto con el estado actual del recurso"
+
+
+class UnprocessableEntityError(AppError):
+    """La solicitud es válida estructuralmente pero incumple una regla de dominio."""
+
+    status_code = 422
+    default_message = "No se puede procesar la solicitud"
