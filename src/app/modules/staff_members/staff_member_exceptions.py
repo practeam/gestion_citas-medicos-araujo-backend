@@ -19,3 +19,10 @@ class StaffMemberAlreadyExistsError(ConflictError):
 
 class EmployeeNumberAlreadyExistsError(ConflictError):
     default_message = "Ya existe un miembro del personal con ese número de empleado"
+
+
+class StaffMemberNotAvailableError(ConflictError):
+    default_message = (
+        "El miembro del personal no puede recibir nuevas citas ni asignaciones "
+        "(inactivo, terminado o de licencia)"
+    )

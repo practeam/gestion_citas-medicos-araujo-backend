@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.modules.staff_members.models.staff_member_model import StaffMember
 from app.modules.staff_members.staff_member_exceptions import (
     StaffMemberAlreadyExistsError,
+    StaffMemberNotAvailableError,
     StaffMemberNotFoundError,
     EmployeeNumberAlreadyExistsError,
     StaffMemberPersonInactiveError,
@@ -54,6 +55,13 @@ class StaffMemberService:
         if found is None:
             raise StaffMemberNotFoundError()
         return found
+
+    def ensure_can_receive_work(self, staff_member_id: int) -> tuple[StaffMember, Person]:
+        """Política inicial: persona activa, registro activo y `employment_status = active`."""
+        staff_member, person = self.get(staff_member_id)
+        if not (person.is_active and staff_member.is_active and staff_member.employment_status == "active"):
+            raise StaffMemberNotAvailableError()
+        return staff_member, person
 
     def list(
         self,
