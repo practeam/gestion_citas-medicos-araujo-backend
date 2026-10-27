@@ -1,10 +1,10 @@
 from sqlalchemy import Boolean, Identity, String, Text, true
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.shared.database.base import Base
+from app.shared.database.base import Base, TimestampMixin
 
 
-class Specialty(Base):
+class Specialty(TimestampMixin, Base):
     __tablename__ = "specialty"
 
     id: Mapped[int] = mapped_column(Identity(always=False), primary_key=True)
