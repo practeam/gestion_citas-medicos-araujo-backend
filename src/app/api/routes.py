@@ -11,6 +11,7 @@ from app.modules.patients.patient_router import router as patients_router
 from app.modules.patients.patient_special_condition_router import (
     router as patient_special_condition_router,
 )
+from app.modules.conversations.conversation_router import router as conversation_router
 from app.modules.permissions.permission_router import router as permissions_router
 from app.modules.persons.person_router import router as persons_router
 from app.modules.roles.role_permission_router import router as role_permission_router
@@ -45,3 +46,4 @@ api_router.include_router(schedule_exception_router, tags=["Schedule exceptions"
 api_router.include_router(schedule_override_router, tags=["Schedule overrides"])
 api_router.include_router(appointment_router, tags=["Appointments"])
 api_router.include_router(appointment_detail_router, tags=["Appointment details"])
+api_router.include_router(conversation_router, tags=["Conversations"])
