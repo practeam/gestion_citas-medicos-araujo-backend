@@ -62,7 +62,7 @@ def db():
                 "VALUES ('DNI', '1', 'Ana', 'Pérez'), ('DNI', '2', 'Luis', 'Gómez')"
             )
         )
-        session.execute(text("INSERT INTO clinic (name) VALUES ('Clínica')"))
+        session.execute(text("INSERT INTO clinic (name, address) VALUES ('Clínica', 'Av. Principal 123')"))
         session.execute(text("INSERT INTO patient (person_id) VALUES (1)"))
         session.execute(text("INSERT INTO staff_member (person_id) VALUES (2)"))
         session.commit()
@@ -177,3 +177,33 @@ def test_message_direction_and_sender_are_controlled(db):
     for direction, sender in (("sideways", "person"), ("inbound", "robot")):
         with pytest.raises(IntegrityError):
             run(db, sql, d=direction, s=sender)
+
+
+def test_person_document_is_optional_but_both_or_none(db):
+    run(db, "INSERT INTO person (first_name, last_name) VALUES ('Sin', 'Documento')")
+    run(db, "INSERT INTO person (first_name, last_name) VALUES ('Otra', 'Persona')")  # NULLs no chocan
+    for doc_type, number in (("DNI", None), (None, "999")):
+        with pytest.raises(IntegrityError):
+            run(db, "INSERT INTO person (document_type, document_number, first_name, last_name) "
+                    f"VALUES ({doc_type and repr(doc_type)}, {number and repr(number)}, 'X', 'Y')".replace("None", "NULL"))  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("table", "column"),
+    [("clinic", "name"), ("patient", "patient_number"), ("staff_member", "employee_number")],
+)
+def test_new_unique_columns(db, table, column):
+    if table == "clinic":
+        run(db, "INSERT INTO clinic (name, address) VALUES ('Otra', 'x')")
+        with pytest.raises(IntegrityError):
+            run(db, "INSERT INTO clinic (name, address) VALUES ('Otra', 'y')")
+        return
+    run(db, "INSERT INTO person (first_name, last_name) VALUES ('A', 'B'), ('C', 'D')")
+    run(db, f"INSERT INTO {table} (person_id, {column}) VALUES (3, 'X-1')")
+    with pytest.raises(IntegrityError):
+        run(db, f"INSERT INTO {table} (person_id, {column}) VALUES (4, 'X-1')")
+
+
+def test_status_and_audit_defaults_on_extended_tables(db):
+    for table in ("patient", "staff_member", "clinic"):
+        assert db.execute(text(f"SELECT is_active, created_at FROM {table}")).first()[0] == 1
