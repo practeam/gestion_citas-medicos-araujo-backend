@@ -2,12 +2,13 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.main import app
 from app.modules.auth.auth_dependencies import get_current_user
+from app.modules.dashboard.repositories.sql_functions import register_sqlite_functions
 from app.shared.database.base import Base
 from tests.integration.all_models import import_all_models
 from tests.integration.helpers import all_permissions_user
@@ -22,6 +23,7 @@ def session_factory() -> Iterator[sessionmaker[Session]]:
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
+    event.listen(engine, "connect", lambda connection, _: register_sqlite_functions(connection))
     import_all_models()
     Base.metadata.create_all(engine)
     yield sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
