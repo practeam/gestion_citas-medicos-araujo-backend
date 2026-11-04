@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, Path, Query
 
+from app.modules.auth.auth_dependencies import require_permission
 from app.modules.schedules.schedule_dependencies import get_schedule_override_service
 from app.modules.schedules.schemas.schedule_override_schemas import (
     ScheduleOverrideCreateRequest,
@@ -19,10 +20,11 @@ OverrideId = Path(gt=0, description="Identificador de la modificación")
 
 @router.post(
     "/schedule-overrides",
+    dependencies=[require_permission("schedule_override.create")],
     response_model=ApiResponse[ScheduleOverrideResponse],
     status_code=201,
     summary="Registrar una modificación puntual de horario",
-    responses=error_responses(409, 422, 500),
+    responses=error_responses(401, 403, 409, 422, 500),
 )
 def create_schedule_override(
     body: ScheduleOverrideCreateRequest,
@@ -36,9 +38,10 @@ def create_schedule_override(
 
 @router.get(
     "/schedule-overrides",
+    dependencies=[require_permission("schedule_override.read")],
     response_model=ApiResponse[PageResult[ScheduleOverrideResponse]],
     summary="Listar modificaciones (filtros por objetivo, estado y rango temporal)",
-    responses=error_responses(422, 500),
+    responses=error_responses(401, 403, 422, 500),
 )
 def list_schedule_overrides(
     page_params: PageParams = Depends(),
@@ -64,9 +67,10 @@ def list_schedule_overrides(
 
 @router.get(
     "/schedule-overrides/{override_id}",
+    dependencies=[require_permission("schedule_override.read")],
     response_model=ApiResponse[ScheduleOverrideResponse],
     summary="Obtener una modificación por ID",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def get_schedule_override(
     override_id: int = OverrideId,
@@ -80,9 +84,10 @@ def get_schedule_override(
 
 @router.patch(
     "/schedule-overrides/{override_id}",
+    dependencies=[require_permission("schedule_override.update")],
     response_model=ApiResponse[ScheduleOverrideResponse],
     summary="Modificar el intervalo o el motivo",
-    responses=error_responses(404, 409, 422, 500),
+    responses=error_responses(401, 403, 404, 409, 422, 500),
 )
 def update_schedule_override(
     body: ScheduleOverrideUpdateRequest,
@@ -97,9 +102,10 @@ def update_schedule_override(
 
 @router.patch(
     "/schedule-overrides/{override_id}/status",
+    dependencies=[require_permission("schedule_override.update")],
     response_model=ApiResponse[ScheduleOverrideResponse],
     summary="Activar o desactivar una modificación",
-    responses=error_responses(404, 409, 422, 500),
+    responses=error_responses(401, 403, 404, 409, 422, 500),
 )
 def update_schedule_override_status(
     body: ScheduleOverrideStatusRequest,

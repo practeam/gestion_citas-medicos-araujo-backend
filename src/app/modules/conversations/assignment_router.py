@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, Path, Query, Response
 
+from app.modules.auth.auth_dependencies import require_permission
 from app.modules.conversations.conversation_constants import Channel, ConversationStatus
 from app.modules.conversations.conversation_dependencies import get_assignment_service
 from app.modules.conversations.schemas.assignment_schemas import (
@@ -23,9 +24,10 @@ StaffMemberId = Path(gt=0, description="Identificador del miembro del personal")
 
 @router.get(
     "/conversations/{conversation_id}/assignments",
+    dependencies=[require_permission("conversation.read")],
     response_model=ApiResponse[list[AssignmentResponse]],
     summary="Historial de asignaciones de una conversación",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def list_assignments(
     conversation_id: int = ConversationId, service: AssignmentService = Depends(get_assignment_service)
@@ -38,10 +40,11 @@ def list_assignments(
 
 @router.post(
     "/conversations/{conversation_id}/assignments",
+    dependencies=[require_permission("conversation.assign")],
     response_model=ApiResponse[AssignmentResponse],
     status_code=201,
     summary="Asignar o transferir una conversación",
-    responses={**error_responses(404, 409, 422, 500), 200: {"description": "Ya estaba asignada a ese trabajador"}},
+    responses={**error_responses(401, 403, 404, 409, 422, 500), 200: {"description": "Ya estaba asignada a ese trabajador"}},
 )
 def assign_conversation(
     response: Response,
@@ -58,9 +61,10 @@ def assign_conversation(
 
 @router.patch(
     "/conversation-assignments/{assignment_id}/end",
+    dependencies=[require_permission("conversation.assign")],
     response_model=ApiResponse[AssignmentResponse],
     summary="Terminar una asignación",
-    responses=error_responses(404, 409, 422, 500),
+    responses=error_responses(401, 403, 404, 409, 422, 500),
 )
 def end_assignment(
     assignment_id: int = AssignmentId, service: AssignmentService = Depends(get_assignment_service)
@@ -73,9 +77,10 @@ def end_assignment(
 
 @router.get(
     "/staff-members/{staff_member_id}/conversations",
+    dependencies=[require_permission("conversation.read")],
     response_model=ApiResponse[PageResult[AssignedConversationResponse]],
     summary="Conversaciones actualmente asignadas a un miembro del personal",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def list_staff_member_conversations(
     staff_member_id: int = StaffMemberId,

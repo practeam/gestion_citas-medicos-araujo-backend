@@ -2,6 +2,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query
 
+from app.modules.auth.auth_dependencies import require_permission
 from app.modules.patients.patient_dependencies import get_patient_service
 from app.modules.patients.schemas.patient_request import (
     PatientCreateRequest,
@@ -20,10 +21,11 @@ PatientId = Path(gt=0, description="Identificador del paciente")
 
 @router.post(
     "",
+    dependencies=[require_permission("patient.create")],
     response_model=ApiResponse[PatientResponse],
     status_code=201,
     summary="Registrar un paciente a partir de una persona existente",
-    responses=error_responses(409, 422, 500),
+    responses=error_responses(401, 403, 409, 422, 500),
 )
 def create_patient(body: PatientCreateRequest, service: PatientService = Depends(get_patient_service)):
     patient, person = service.create(body.person_id, body.patient_number, body.notes)
@@ -34,9 +36,10 @@ def create_patient(body: PatientCreateRequest, service: PatientService = Depends
 
 @router.get(
     "",
+    dependencies=[require_permission("patient.read")],
     response_model=ApiResponse[PatientListResult],
     summary="Listar pacientes con paginación, filtros y orden",
-    responses=error_responses(422, 500),
+    responses=error_responses(401, 403, 422, 500),
 )
 def list_patients(
     page_params: PageParams = Depends(),
@@ -75,9 +78,10 @@ def list_patients(
 
 @router.get(
     "/{patient_id}",
+    dependencies=[require_permission("patient.read")],
     response_model=ApiResponse[PatientResponse],
     summary="Obtener un paciente por ID",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def get_patient(patient_id: int = PatientId, service: PatientService = Depends(get_patient_service)):
     patient, person = service.get(patient_id)
@@ -86,9 +90,10 @@ def get_patient(patient_id: int = PatientId, service: PatientService = Depends(g
 
 @router.patch(
     "/{patient_id}",
+    dependencies=[require_permission("patient.update")],
     response_model=ApiResponse[PatientResponse],
     summary="Actualizar los datos específicos del paciente",
-    responses=error_responses(404, 409, 422, 500),
+    responses=error_responses(401, 403, 404, 409, 422, 500),
 )
 def update_patient(
     body: PatientUpdateRequest,
@@ -103,9 +108,10 @@ def update_patient(
 
 @router.patch(
     "/{patient_id}/status",
+    dependencies=[require_permission("patient.update")],
     response_model=ApiResponse[PatientResponse],
     summary="Activar o desactivar un paciente",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def update_patient_status(
     body: PatientStatusRequest,

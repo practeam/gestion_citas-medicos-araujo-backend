@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.modules.auth.auth_router import router as auth_router
 from app.modules.appointments.appointment_detail_router import router as appointment_detail_router
 from app.modules.appointments.appointment_router import router as appointment_router
 from app.modules.clinics.clinic_router import router as clinics_router
@@ -29,6 +30,8 @@ from app.modules.specialties.specialty_router import router as specialties_route
 
 api_router = APIRouter()
 
+# Único grupo público: el login. El resto exige JWT y el permiso de cada operación.
+api_router.include_router(auth_router, prefix="/auth", tags=["Auth"])
 api_router.include_router(permissions_router, prefix="/permissions", tags=["Permissions"])
 api_router.include_router(roles_router, prefix="/roles", tags=["Roles"])
 api_router.include_router(

@@ -2,6 +2,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query
 
+from app.modules.auth.auth_dependencies import require_permission
 from app.modules.clinics.schemas.clinic_request import (
     ClinicCreateRequest,
     ClinicStatusRequest,
@@ -27,10 +28,11 @@ ClinicId = Path(gt=0, description="Identificador de la clínica")
 
 @router.post(
     "",
+    dependencies=[require_permission("clinic.create")],
     response_model=ApiResponse[ClinicResponse],
     status_code=201,
     summary="Crear una clínica",
-    responses=error_responses(409, 422, 500),
+    responses=error_responses(401, 403, 409, 422, 500),
 )
 def create_clinic(
     body: ClinicCreateRequest,
@@ -44,9 +46,10 @@ def create_clinic(
 
 @router.get(
     "",
+    dependencies=[require_permission("clinic.read")],
     response_model=ApiResponse[ClinicListResult],
     summary="Listar clínicas con paginación, filtros y orden",
-    responses=error_responses(422, 500),
+    responses=error_responses(401, 403, 422, 500),
 )
 def list_clinics(
     page_params: PageParams = Depends(),
@@ -72,9 +75,10 @@ def list_clinics(
 
 @router.get(
     "/{clinic_id}",
+    dependencies=[require_permission("clinic.read")],
     response_model=ApiResponse[ClinicResponse],
     summary="Obtener una clínica por ID",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def get_clinic(
     clinic_id: int = ClinicId,
@@ -88,9 +92,10 @@ def get_clinic(
 
 @router.patch(
     "/{clinic_id}",
+    dependencies=[require_permission("clinic.update")],
     response_model=ApiResponse[ClinicResponse],
     summary="Modificar los datos editables de una clínica",
-    responses=error_responses(404, 409, 422, 500),
+    responses=error_responses(401, 403, 404, 409, 422, 500),
 )
 def update_clinic(
     body: ClinicUpdateRequest,
@@ -105,9 +110,10 @@ def update_clinic(
 
 @router.patch(
     "/{clinic_id}/status",
+    dependencies=[require_permission("clinic.update")],
     response_model=ApiResponse[ClinicResponse],
     summary="Activar o desactivar una clínica",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def update_clinic_status(
     body: ClinicStatusRequest,

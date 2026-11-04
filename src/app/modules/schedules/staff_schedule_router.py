@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, Path, Query
 
+from app.modules.auth.auth_dependencies import require_permission
 from app.modules.schedules.schedule_dependencies import get_staff_schedule_service
 from app.modules.schedules.schemas.weekly_schedule_schemas import (
     StaffScheduleResponse,
@@ -20,10 +21,11 @@ BASE = "/staff-members/{staff_member_id}/schedules"
 
 @router.post(
     BASE,
+    dependencies=[require_permission("staff_schedule.create")],
     response_model=ApiResponse[StaffScheduleResponse],
     status_code=201,
     summary="Crear un horario semanal del personal",
-    responses=error_responses(404, 409, 422, 500),
+    responses=error_responses(401, 403, 404, 409, 422, 500),
 )
 def create_staff_schedule(
     body: WeeklyScheduleCreateRequest,
@@ -38,9 +40,10 @@ def create_staff_schedule(
 
 @router.get(
     BASE,
+    dependencies=[require_permission("staff_schedule.read")],
     response_model=ApiResponse[PageResult[StaffScheduleResponse]],
     summary="Listar los horarios semanales del personal",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def list_staff_schedules(
     staff_member_id: int = StaffMemberId,
@@ -61,9 +64,10 @@ def list_staff_schedules(
 
 @router.get(
     BASE + "/{schedule_id}",
+    dependencies=[require_permission("staff_schedule.read")],
     response_model=ApiResponse[StaffScheduleResponse],
     summary="Obtener un horario del personal",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def get_staff_schedule(
     staff_member_id: int = StaffMemberId,
@@ -78,9 +82,10 @@ def get_staff_schedule(
 
 @router.patch(
     BASE + "/{schedule_id}",
+    dependencies=[require_permission("staff_schedule.update")],
     response_model=ApiResponse[StaffScheduleResponse],
     summary="Modificar un horario del personal",
-    responses=error_responses(404, 409, 422, 500),
+    responses=error_responses(401, 403, 404, 409, 422, 500),
 )
 def update_staff_schedule(
     body: WeeklyScheduleUpdateRequest,
@@ -96,9 +101,10 @@ def update_staff_schedule(
 
 @router.patch(
     BASE + "/{schedule_id}/status",
+    dependencies=[require_permission("staff_schedule.update")],
     response_model=ApiResponse[StaffScheduleResponse],
     summary="Activar o desactivar un horario del personal",
-    responses=error_responses(404, 409, 422, 500),
+    responses=error_responses(401, 403, 404, 409, 422, 500),
 )
 def update_staff_schedule_status(
     body: WeeklyScheduleStatusRequest,

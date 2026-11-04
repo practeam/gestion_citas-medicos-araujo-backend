@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, Path, Query
 
+from app.modules.auth.auth_dependencies import require_permission
 from app.modules.roles.role_dependencies import get_role_service
 from app.modules.roles.schemas.role_request import (
     RoleCreateRequest,
@@ -18,10 +19,11 @@ RoleId = Path(gt=0, description="Identificador del rol")
 
 @router.post(
     "",
+    dependencies=[require_permission("role.create")],
     response_model=ApiResponse[RoleResponse],
     status_code=201,
     summary="Crear un rol",
-    responses=error_responses(409, 422, 500),
+    responses=error_responses(401, 403, 409, 422, 500),
 )
 def create_role(body: RoleCreateRequest, service: RoleService = Depends(get_role_service)):
     role = service.create(body.name, body.description)
@@ -30,9 +32,10 @@ def create_role(body: RoleCreateRequest, service: RoleService = Depends(get_role
 
 @router.get(
     "",
+    dependencies=[require_permission("role.read")],
     response_model=ApiResponse[RoleListResult],
     summary="Listar roles con paginación y filtros",
-    responses=error_responses(422, 500),
+    responses=error_responses(401, 403, 422, 500),
 )
 def list_roles(
     page_params: PageParams = Depends(),
@@ -54,9 +57,10 @@ def list_roles(
 
 @router.get(
     "/{role_id}",
+    dependencies=[require_permission("role.read")],
     response_model=ApiResponse[RoleResponse],
     summary="Obtener un rol por ID",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def get_role(role_id: int = RoleId, service: RoleService = Depends(get_role_service)):
     return success_response(
@@ -66,9 +70,10 @@ def get_role(role_id: int = RoleId, service: RoleService = Depends(get_role_serv
 
 @router.patch(
     "/{role_id}",
+    dependencies=[require_permission("role.update")],
     response_model=ApiResponse[RoleResponse],
     summary="Modificar nombre y descripción de un rol",
-    responses=error_responses(404, 409, 422, 500),
+    responses=error_responses(401, 403, 404, 409, 422, 500),
 )
 def update_role(
     body: RoleUpdateRequest,
@@ -81,9 +86,10 @@ def update_role(
 
 @router.patch(
     "/{role_id}/status",
+    dependencies=[require_permission("role.update")],
     response_model=ApiResponse[RoleResponse],
     summary="Activar o desactivar un rol",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def update_role_status(
     body: RoleStatusRequest,

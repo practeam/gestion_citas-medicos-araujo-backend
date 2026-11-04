@@ -2,6 +2,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query
 
+from app.modules.auth.auth_dependencies import require_permission
 from app.modules.special_conditions.schemas.special_condition_request import (
     SpecialConditionCreateRequest,
     SpecialConditionStatusRequest,
@@ -27,10 +28,11 @@ SpecialConditionId = Path(gt=0, description="Identificador de la condición espe
 
 @router.post(
     "",
+    dependencies=[require_permission("special_condition.create")],
     response_model=ApiResponse[SpecialConditionResponse],
     status_code=201,
     summary="Crear una condición especial",
-    responses=error_responses(409, 422, 500),
+    responses=error_responses(401, 403, 409, 422, 500),
 )
 def create_special_condition(
     body: SpecialConditionCreateRequest,
@@ -44,9 +46,10 @@ def create_special_condition(
 
 @router.get(
     "",
+    dependencies=[require_permission("special_condition.read")],
     response_model=ApiResponse[SpecialConditionListResult],
     summary="Listar condiciones especiales con paginación, filtros y orden",
-    responses=error_responses(422, 500),
+    responses=error_responses(401, 403, 422, 500),
 )
 def list_special_conditions(
     page_params: PageParams = Depends(),
@@ -72,9 +75,10 @@ def list_special_conditions(
 
 @router.get(
     "/{special_condition_id}",
+    dependencies=[require_permission("special_condition.read")],
     response_model=ApiResponse[SpecialConditionResponse],
     summary="Obtener una condición especial por ID",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def get_special_condition(
     special_condition_id: int = SpecialConditionId,
@@ -88,9 +92,10 @@ def get_special_condition(
 
 @router.patch(
     "/{special_condition_id}",
+    dependencies=[require_permission("special_condition.update")],
     response_model=ApiResponse[SpecialConditionResponse],
     summary="Modificar nombre y descripción de una condición especial",
-    responses=error_responses(404, 409, 422, 500),
+    responses=error_responses(401, 403, 404, 409, 422, 500),
 )
 def update_special_condition(
     body: SpecialConditionUpdateRequest,
@@ -105,9 +110,10 @@ def update_special_condition(
 
 @router.patch(
     "/{special_condition_id}/status",
+    dependencies=[require_permission("special_condition.update")],
     response_model=ApiResponse[SpecialConditionResponse],
     summary="Activar o desactivar una condición especial",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def update_special_condition_status(
     body: SpecialConditionStatusRequest,

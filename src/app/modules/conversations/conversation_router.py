@@ -2,6 +2,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query
 
+from app.modules.auth.auth_dependencies import require_permission
 from app.modules.conversations.conversation_constants import Channel, ConversationStatus
 from app.modules.conversations.conversation_dependencies import get_conversation_service
 from app.modules.conversations.schemas.conversation_schemas import (
@@ -51,10 +52,11 @@ def _page(items, total, filters: ListFilters) -> PageResult[ConversationResponse
 
 @router.post(
     "/conversations",
+    dependencies=[require_permission("conversation.create")],
     response_model=ApiResponse[ConversationResponse],
     status_code=201,
     summary="Crear una conversación (uso interno)",
-    responses=error_responses(422, 500),
+    responses=error_responses(401, 403, 422, 500),
 )
 def create_conversation(
     body: ConversationCreateRequest, service: ConversationService = Depends(get_conversation_service)
@@ -67,9 +69,10 @@ def create_conversation(
 
 @router.get(
     "/conversations",
+    dependencies=[require_permission("conversation.read")],
     response_model=ConversationList,
     summary="Listar conversaciones (filtros por persona, canal, estado y rango)",
-    responses=error_responses(422, 500),
+    responses=error_responses(401, 403, 422, 500),
 )
 def list_conversations(
     filters: ListFilters = Depends(),
@@ -82,9 +85,10 @@ def list_conversations(
 
 @router.get(
     "/conversations/{conversation_id}",
+    dependencies=[require_permission("conversation.read")],
     response_model=ApiResponse[ConversationResponse],
     summary="Obtener una conversación por ID",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def get_conversation(
     conversation_id: int = ConversationId, service: ConversationService = Depends(get_conversation_service)
@@ -97,9 +101,10 @@ def get_conversation(
 
 @router.patch(
     "/conversations/{conversation_id}/status",
+    dependencies=[require_permission("conversation.update")],
     response_model=ApiResponse[ConversationResponse],
     summary="Cerrar o reabrir una conversación",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def update_conversation_status(
     body: ConversationStatusRequest,
@@ -114,9 +119,10 @@ def update_conversation_status(
 
 @router.get(
     "/persons/{person_id}/conversations",
+    dependencies=[require_permission("conversation.read")],
     response_model=ConversationList,
     summary="Listar las conversaciones de una persona",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def list_person_conversations(
     person_id: int = PersonId,

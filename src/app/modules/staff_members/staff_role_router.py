@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, Path, Query
 
+from app.modules.auth.auth_dependencies import require_permission
 from app.modules.roles.schemas.role_response import RoleResponse
 from app.modules.staff_members.schemas.staff_role_schemas import (
     StaffRoleAssignRequest,
@@ -22,9 +23,10 @@ def _link(staff_member_id: int, role) -> StaffRoleResponse:
 
 @router.get(
     "/staff-members/{staff_member_id}/roles",
+    dependencies=[require_permission("staff_member.read")],
     response_model=ApiResponse[list[StaffRoleResponse]],
     summary="Listar los roles asignados a un miembro del personal",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def list_staff_roles(
     staff_member_id: int = StaffMemberId,
@@ -41,10 +43,11 @@ def list_staff_roles(
 
 @router.post(
     "/staff-members/{staff_member_id}/roles",
+    dependencies=[require_permission("staff_member.assign_role")],
     response_model=ApiResponse[StaffRoleResponse],
     status_code=201,
     summary="Asignar un rol a un miembro del personal",
-    responses=error_responses(404, 409, 422, 500),
+    responses=error_responses(401, 403, 404, 409, 422, 500),
 )
 def assign_staff_role(
     body: StaffRoleAssignRequest,
@@ -57,9 +60,10 @@ def assign_staff_role(
 
 @router.delete(
     "/staff-members/{staff_member_id}/roles/{role_id}",
+    dependencies=[require_permission("staff_member.remove_role")],
     response_model=ApiResponse[StaffRoleResponse],
     summary="Retirar un rol de un miembro del personal",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def remove_staff_role(
     staff_member_id: int = StaffMemberId,

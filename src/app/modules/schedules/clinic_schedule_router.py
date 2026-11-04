@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, Path, Query
 
+from app.modules.auth.auth_dependencies import require_permission
 from app.modules.schedules.schedule_dependencies import get_clinic_schedule_service
 from app.modules.schedules.schemas.weekly_schedule_schemas import (
     ClinicScheduleResponse,
@@ -20,10 +21,11 @@ BASE = "/clinics/{clinic_id}/schedules"
 
 @router.post(
     BASE,
+    dependencies=[require_permission("clinic_schedule.create")],
     response_model=ApiResponse[ClinicScheduleResponse],
     status_code=201,
     summary="Crear un horario semanal de la clínica",
-    responses=error_responses(404, 409, 422, 500),
+    responses=error_responses(401, 403, 404, 409, 422, 500),
 )
 def create_clinic_schedule(
     body: WeeklyScheduleCreateRequest,
@@ -38,9 +40,10 @@ def create_clinic_schedule(
 
 @router.get(
     BASE,
+    dependencies=[require_permission("clinic_schedule.read")],
     response_model=ApiResponse[PageResult[ClinicScheduleResponse]],
     summary="Listar los horarios semanales de la clínica",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def list_clinic_schedules(
     clinic_id: int = ClinicId,
@@ -61,9 +64,10 @@ def list_clinic_schedules(
 
 @router.get(
     BASE + "/{schedule_id}",
+    dependencies=[require_permission("clinic_schedule.read")],
     response_model=ApiResponse[ClinicScheduleResponse],
     summary="Obtener un horario de la clínica",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def get_clinic_schedule(
     clinic_id: int = ClinicId,
@@ -78,9 +82,10 @@ def get_clinic_schedule(
 
 @router.patch(
     BASE + "/{schedule_id}",
+    dependencies=[require_permission("clinic_schedule.update")],
     response_model=ApiResponse[ClinicScheduleResponse],
     summary="Modificar un horario de la clínica",
-    responses=error_responses(404, 409, 422, 500),
+    responses=error_responses(401, 403, 404, 409, 422, 500),
 )
 def update_clinic_schedule(
     body: WeeklyScheduleUpdateRequest,
@@ -96,9 +101,10 @@ def update_clinic_schedule(
 
 @router.patch(
     BASE + "/{schedule_id}/status",
+    dependencies=[require_permission("clinic_schedule.update")],
     response_model=ApiResponse[ClinicScheduleResponse],
     summary="Activar o desactivar un horario de la clínica",
-    responses=error_responses(404, 409, 422, 500),
+    responses=error_responses(401, 403, 404, 409, 422, 500),
 )
 def update_clinic_schedule_status(
     body: WeeklyScheduleStatusRequest,

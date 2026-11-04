@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, Path, Response
 
+from app.modules.auth.auth_dependencies import require_permission
 from app.modules.patients.patient_dependencies import get_patient_special_condition_service
 from app.modules.patients.schemas.patient_special_condition_schemas import (
     PatientSpecialConditionNotesRequest,
@@ -32,9 +33,10 @@ def _response(patient_id, link, condition) -> PatientSpecialConditionResponse:
 
 @router.get(
     BASE,
+    dependencies=[require_permission("patient.read")],
     response_model=ApiResponse[list[PatientSpecialConditionResponse]],
     summary="Listar las condiciones especiales de un paciente",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def list_patient_special_conditions(
     patient_id: int = PatientId,
@@ -49,9 +51,10 @@ def list_patient_special_conditions(
 
 @router.put(
     BASE + "/{special_condition_id}",
+    dependencies=[require_permission("patient.update")],
     response_model=ApiResponse[PatientSpecialConditionResponse],
     summary="Asignar una condición especial (o reemplazar sus notas) de forma idempotente",
-    responses={**error_responses(404, 409, 422, 500), 201: {"description": "Relación creada"}},
+    responses={**error_responses(401, 403, 404, 409, 422, 500), 201: {"description": "Relación creada"}},
 )
 def put_patient_special_condition(
     response: Response,
@@ -69,9 +72,10 @@ def put_patient_special_condition(
 
 @router.patch(
     BASE + "/{special_condition_id}",
+    dependencies=[require_permission("patient.update")],
     response_model=ApiResponse[PatientSpecialConditionResponse],
     summary="Modificar únicamente las notas de la relación",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def patch_patient_special_condition(
     body: PatientSpecialConditionNotesRequest,
@@ -85,9 +89,10 @@ def patch_patient_special_condition(
 
 @router.delete(
     BASE + "/{special_condition_id}",
+    dependencies=[require_permission("patient.update")],
     response_model=ApiResponse[PatientSpecialConditionResponse],
     summary="Quitar una condición especial de un paciente",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def delete_patient_special_condition(
     patient_id: int = PatientId,

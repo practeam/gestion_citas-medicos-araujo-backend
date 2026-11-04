@@ -2,6 +2,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query
 
+from app.modules.auth.auth_dependencies import require_permission
 from app.modules.specialties.schemas.specialty_request import (
     SpecialtyCreateRequest,
     SpecialtyStatusRequest,
@@ -27,10 +28,11 @@ SpecialtyId = Path(gt=0, description="Identificador de la especialidad")
 
 @router.post(
     "",
+    dependencies=[require_permission("specialty.create")],
     response_model=ApiResponse[SpecialtyResponse],
     status_code=201,
     summary="Crear una especialidad",
-    responses=error_responses(409, 422, 500),
+    responses=error_responses(401, 403, 409, 422, 500),
 )
 def create_specialty(
     body: SpecialtyCreateRequest,
@@ -44,9 +46,10 @@ def create_specialty(
 
 @router.get(
     "",
+    dependencies=[require_permission("specialty.read")],
     response_model=ApiResponse[SpecialtyListResult],
     summary="Listar especialidades con paginación, filtros y orden",
-    responses=error_responses(422, 500),
+    responses=error_responses(401, 403, 422, 500),
 )
 def list_specialties(
     page_params: PageParams = Depends(),
@@ -72,9 +75,10 @@ def list_specialties(
 
 @router.get(
     "/{specialty_id}",
+    dependencies=[require_permission("specialty.read")],
     response_model=ApiResponse[SpecialtyResponse],
     summary="Obtener una especialidad por ID",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def get_specialty(
     specialty_id: int = SpecialtyId,
@@ -88,9 +92,10 @@ def get_specialty(
 
 @router.patch(
     "/{specialty_id}",
+    dependencies=[require_permission("specialty.update")],
     response_model=ApiResponse[SpecialtyResponse],
     summary="Modificar nombre y descripción de una especialidad",
-    responses=error_responses(404, 409, 422, 500),
+    responses=error_responses(401, 403, 404, 409, 422, 500),
 )
 def update_specialty(
     body: SpecialtyUpdateRequest,
@@ -105,9 +110,10 @@ def update_specialty(
 
 @router.patch(
     "/{specialty_id}/status",
+    dependencies=[require_permission("specialty.update")],
     response_model=ApiResponse[SpecialtyResponse],
     summary="Activar o desactivar una especialidad",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def update_specialty_status(
     body: SpecialtyStatusRequest,

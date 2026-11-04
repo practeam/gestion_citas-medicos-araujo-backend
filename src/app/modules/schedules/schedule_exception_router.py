@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, Path, Query
 
+from app.modules.auth.auth_dependencies import require_permission
 from app.modules.schedules.schedule_dependencies import get_schedule_exception_service
 from app.modules.schedules.schemas.schedule_exception_schemas import (
     ExceptionType,
@@ -19,10 +20,11 @@ ExceptionId = Path(gt=0, description="Identificador de la excepción")
 
 @router.post(
     "/schedule-exceptions",
+    dependencies=[require_permission("schedule_exception.create")],
     response_model=ApiResponse[ScheduleExceptionResponse],
     status_code=201,
     summary="Registrar un cierre o bloqueo (clínica o personal)",
-    responses=error_responses(422, 500),
+    responses=error_responses(401, 403, 422, 500),
 )
 def create_schedule_exception(
     body: ScheduleExceptionCreateRequest,
@@ -36,9 +38,10 @@ def create_schedule_exception(
 
 @router.get(
     "/schedule-exceptions",
+    dependencies=[require_permission("schedule_exception.read")],
     response_model=ApiResponse[PageResult[ScheduleExceptionResponse]],
     summary="Listar excepciones (filtros por objetivo, tipo y rango temporal)",
-    responses=error_responses(422, 500),
+    responses=error_responses(401, 403, 422, 500),
 )
 def list_schedule_exceptions(
     page_params: PageParams = Depends(),
@@ -64,9 +67,10 @@ def list_schedule_exceptions(
 
 @router.get(
     "/schedule-exceptions/{exception_id}",
+    dependencies=[require_permission("schedule_exception.read")],
     response_model=ApiResponse[ScheduleExceptionResponse],
     summary="Obtener una excepción por ID",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def get_schedule_exception(
     exception_id: int = ExceptionId,
@@ -80,9 +84,10 @@ def get_schedule_exception(
 
 @router.patch(
     "/schedule-exceptions/{exception_id}",
+    dependencies=[require_permission("schedule_exception.update")],
     response_model=ApiResponse[ScheduleExceptionResponse],
     summary="Modificar una excepción",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def update_schedule_exception(
     body: ScheduleExceptionUpdateRequest,

@@ -3,6 +3,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query
 
+from app.modules.auth.auth_dependencies import require_permission
 from app.modules.procedures.procedure_dependencies import get_procedure_service
 from app.modules.procedures.schemas.procedure_request import (
     ProcedureCreateRequest,
@@ -24,10 +25,11 @@ ProcedureId = Path(gt=0, le=2_147_483_647, description="Identificador del proced
 
 @router.post(
     "",
+    dependencies=[require_permission("procedure.create")],
     response_model=ApiResponse[ProcedureResponse],
     status_code=201,
     summary="Crear un procedimiento",
-    responses=error_responses(409, 422, 500),
+    responses=error_responses(401, 403, 409, 422, 500),
 )
 def create_procedure(
     body: ProcedureCreateRequest,
@@ -48,9 +50,10 @@ def create_procedure(
 
 @router.get(
     "",
+    dependencies=[require_permission("procedure.read")],
     response_model=ApiResponse[ProcedureListResult],
     summary="Listar procedimientos con paginación, filtros y orden",
-    responses=error_responses(422, 500),
+    responses=error_responses(401, 403, 422, 500),
 )
 def list_procedures(
     page_params: PageParams = Depends(),
@@ -98,9 +101,10 @@ def list_procedures(
 
 @router.get(
     "/{procedure_id}",
+    dependencies=[require_permission("procedure.read")],
     response_model=ApiResponse[ProcedureResponse],
     summary="Obtener un procedimiento por ID",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def get_procedure(
     procedure_id: int = ProcedureId,
@@ -114,9 +118,10 @@ def get_procedure(
 
 @router.patch(
     "/{procedure_id}",
+    dependencies=[require_permission("procedure.update")],
     response_model=ApiResponse[ProcedureResponse],
     summary="Modificar los datos de un procedimiento",
-    responses=error_responses(404, 409, 422, 500),
+    responses=error_responses(401, 403, 404, 409, 422, 500),
 )
 def update_procedure(
     body: ProcedureUpdateRequest,
@@ -131,9 +136,10 @@ def update_procedure(
 
 @router.patch(
     "/{procedure_id}/status",
+    dependencies=[require_permission("procedure.update")],
     response_model=ApiResponse[ProcedureResponse],
     summary="Activar o desactivar un procedimiento",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def update_procedure_status(
     body: ProcedureStatusRequest,

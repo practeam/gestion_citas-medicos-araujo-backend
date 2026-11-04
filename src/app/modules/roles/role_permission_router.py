@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, Path
 
+from app.modules.auth.auth_dependencies import require_permission
 from app.modules.permissions.schemas.permission_response import PermissionResponse
 from app.modules.roles.role_dependencies import get_role_permission_service
 from app.modules.roles.schemas.role_permission_schemas import (
@@ -25,9 +26,10 @@ def _link(role_id: int, permission) -> RolePermissionResponse:
 
 @router.get(
     "/roles/{role_id}/permissions",
+    dependencies=[require_permission("role.read")],
     response_model=ApiResponse[list[RolePermissionResponse]],
     summary="Listar los permisos asignados a un rol",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def list_role_permissions(
     role_id: int = RoleId, service: RolePermissionService = Depends(get_role_permission_service)
@@ -40,10 +42,11 @@ def list_role_permissions(
 
 @router.post(
     "/roles/{role_id}/permissions",
+    dependencies=[require_permission("role.assign_permission")],
     response_model=ApiResponse[RolePermissionResponse],
     status_code=201,
     summary="Asignar un permiso a un rol",
-    responses=error_responses(404, 409, 422, 500),
+    responses=error_responses(401, 403, 404, 409, 422, 500),
 )
 def assign_role_permission(
     body: RolePermissionAssignRequest,
@@ -56,9 +59,10 @@ def assign_role_permission(
 
 @router.delete(
     "/roles/{role_id}/permissions/{permission_id}",
+    dependencies=[require_permission("role.remove_permission")],
     response_model=ApiResponse[RolePermissionResponse],
     summary="Retirar un permiso de un rol",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def remove_role_permission(
     role_id: int = RoleId,
@@ -71,9 +75,10 @@ def remove_role_permission(
 
 @router.get(
     "/permissions/{permission_id}/roles",
+    dependencies=[require_permission("permission.read")],
     response_model=ApiResponse[list[RoleResponse]],
     summary="Consultar los roles que tienen un permiso",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def list_permission_roles(
     permission_id: int = PermissionId,

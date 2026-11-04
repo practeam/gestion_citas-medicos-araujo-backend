@@ -11,6 +11,7 @@ from app.modules.appointments.schemas.appointment_schemas import (
     AppointmentUpdateRequest,
 )
 from app.modules.appointments.services.appointment_service import AppointmentService
+from app.modules.auth.auth_dependencies import require_permission
 from app.shared.pagination.page import PageParams, PageResult, SortOrder
 from app.shared.schemas.api_response import ApiResponse, error_responses, success_response
 from app.shared.schemas.temporal import UTCDatetime
@@ -55,10 +56,11 @@ def _page(items, total, filters: ListFilters) -> PageResult[AppointmentResponse]
 
 @router.post(
     "/appointments",
+    dependencies=[require_permission("appointment.create")],
     response_model=ApiResponse[AppointmentResponse],
     status_code=201,
     summary="Crear una cita",
-    responses=error_responses(409, 422, 500),
+    responses=error_responses(401, 403, 409, 422, 500),
 )
 def create_appointment(
     body: AppointmentCreateRequest, service: AppointmentService = Depends(get_appointment_service)
@@ -69,9 +71,10 @@ def create_appointment(
 
 @router.get(
     "/appointments",
+    dependencies=[require_permission("appointment.read")],
     response_model=AppointmentList,
     summary="Listar citas (filtros por paciente, personal, estado y rango de inicio)",
-    responses=error_responses(422, 500),
+    responses=error_responses(401, 403, 422, 500),
 )
 def list_appointments(
     filters: ListFilters = Depends(),
@@ -85,9 +88,10 @@ def list_appointments(
 
 @router.get(
     "/appointments/{appointment_id}",
+    dependencies=[require_permission("appointment.read")],
     response_model=ApiResponse[AppointmentResponse],
     summary="Obtener una cita por ID",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def get_appointment(
     appointment_id: int = AppointmentId, service: AppointmentService = Depends(get_appointment_service)
@@ -99,9 +103,10 @@ def get_appointment(
 
 @router.patch(
     "/appointments/{appointment_id}",
+    dependencies=[require_permission("appointment.update")],
     response_model=ApiResponse[AppointmentResponse],
     summary="Reprogramar o editar una cita (horario, personal o motivo)",
-    responses=error_responses(404, 409, 422, 500),
+    responses=error_responses(401, 403, 404, 409, 422, 500),
 )
 def update_appointment(
     body: AppointmentUpdateRequest,
@@ -116,9 +121,10 @@ def update_appointment(
 
 @router.patch(
     "/appointments/{appointment_id}/status",
+    dependencies=[require_permission("appointment.update")],
     response_model=ApiResponse[AppointmentResponse],
     summary="Cambiar el estado de una cita según la matriz de transiciones",
-    responses=error_responses(404, 409, 422, 500),
+    responses=error_responses(401, 403, 404, 409, 422, 500),
 )
 def update_appointment_status(
     body: AppointmentStatusRequest,
@@ -133,9 +139,10 @@ def update_appointment_status(
 
 @router.get(
     "/patients/{patient_id}/appointments",
+    dependencies=[require_permission("appointment.read")],
     response_model=AppointmentList,
     summary="Listar las citas de un paciente",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def list_patient_appointments(
     patient_id: int = PatientId,
@@ -148,9 +155,10 @@ def list_patient_appointments(
 
 @router.get(
     "/staff-members/{staff_member_id}/appointments",
+    dependencies=[require_permission("appointment.read")],
     response_model=AppointmentList,
     summary="Listar las citas de un miembro del personal",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def list_staff_member_appointments(
     staff_member_id: int = StaffMemberId,

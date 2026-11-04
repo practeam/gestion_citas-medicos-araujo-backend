@@ -2,6 +2,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query
 
+from app.modules.auth.auth_dependencies import require_permission
 from app.modules.persons.person_dependencies import get_person_service
 from app.modules.persons.schemas.person_request import (
     PersonCreateRequest,
@@ -20,10 +21,11 @@ PersonId = Path(gt=0, description="Identificador de la persona")
 
 @router.post(
     "",
+    dependencies=[require_permission("person.create")],
     response_model=ApiResponse[PersonResponse],
     status_code=201,
     summary="Registrar una persona",
-    responses=error_responses(409, 422, 500),
+    responses=error_responses(401, 403, 409, 422, 500),
 )
 def create_person(body: PersonCreateRequest, service: PersonService = Depends(get_person_service)):
     person = service.create(body.model_dump())
@@ -34,9 +36,10 @@ def create_person(body: PersonCreateRequest, service: PersonService = Depends(ge
 
 @router.get(
     "",
+    dependencies=[require_permission("person.read")],
     response_model=ApiResponse[PersonListResult],
     summary="Listar personas con paginación, filtros y orden",
-    responses=error_responses(422, 500),
+    responses=error_responses(401, 403, 422, 500),
 )
 def list_persons(
     page_params: PageParams = Depends(),
@@ -73,9 +76,10 @@ def list_persons(
 
 @router.get(
     "/{person_id}",
+    dependencies=[require_permission("person.read")],
     response_model=ApiResponse[PersonResponse],
     summary="Obtener una persona por ID",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def get_person(person_id: int = PersonId, service: PersonService = Depends(get_person_service)):
     return success_response(
@@ -85,9 +89,10 @@ def get_person(person_id: int = PersonId, service: PersonService = Depends(get_p
 
 @router.patch(
     "/{person_id}",
+    dependencies=[require_permission("person.update")],
     response_model=ApiResponse[PersonResponse],
     summary="Actualizar los datos personales editables",
-    responses=error_responses(404, 409, 422, 500),
+    responses=error_responses(401, 403, 404, 409, 422, 500),
 )
 def update_person(
     body: PersonUpdateRequest,
@@ -102,9 +107,10 @@ def update_person(
 
 @router.patch(
     "/{person_id}/status",
+    dependencies=[require_permission("person.update")],
     response_model=ApiResponse[PersonResponse],
     summary="Activar o desactivar una persona",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def update_person_status(
     body: PersonStatusRequest,

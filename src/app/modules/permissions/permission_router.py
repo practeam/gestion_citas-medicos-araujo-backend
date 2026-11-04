@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, Path, Query
 
+from app.modules.auth.auth_dependencies import require_permission
 from app.modules.permissions.permission_dependencies import get_permission_service
 from app.modules.permissions.schemas.permission_request import (
     PermissionCreateRequest,
@@ -21,10 +22,11 @@ PermissionId = Path(gt=0, description="Identificador del permiso")
 
 @router.post(
     "",
+    dependencies=[require_permission("permission.create")],
     response_model=ApiResponse[PermissionResponse],
     status_code=201,
     summary="Crear un permiso",
-    responses=error_responses(409, 422, 500),
+    responses=error_responses(401, 403, 409, 422, 500),
 )
 def create_permission(
     body: PermissionCreateRequest, service: PermissionService = Depends(get_permission_service)
@@ -37,9 +39,10 @@ def create_permission(
 
 @router.get(
     "",
+    dependencies=[require_permission("permission.read")],
     response_model=ApiResponse[PermissionListResult],
     summary="Listar permisos con paginación y filtros",
-    responses=error_responses(422, 500),
+    responses=error_responses(401, 403, 422, 500),
 )
 def list_permissions(
     page_params: PageParams = Depends(),
@@ -61,9 +64,10 @@ def list_permissions(
 
 @router.get(
     "/{permission_id}",
+    dependencies=[require_permission("permission.read")],
     response_model=ApiResponse[PermissionResponse],
     summary="Obtener un permiso por ID",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def get_permission(
     permission_id: int = PermissionId, service: PermissionService = Depends(get_permission_service)
@@ -76,9 +80,10 @@ def get_permission(
 
 @router.patch(
     "/{permission_id}",
+    dependencies=[require_permission("permission.update")],
     response_model=ApiResponse[PermissionResponse],
     summary="Modificar la descripción de un permiso",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def update_permission(
     body: PermissionUpdateRequest,
@@ -93,9 +98,10 @@ def update_permission(
 
 @router.patch(
     "/{permission_id}/status",
+    dependencies=[require_permission("permission.update")],
     response_model=ApiResponse[PermissionResponse],
     summary="Activar o desactivar un permiso",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def update_permission_status(
     body: PermissionStatusRequest,

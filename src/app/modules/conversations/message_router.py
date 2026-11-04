@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, Path, Query
 
+from app.modules.auth.auth_dependencies import require_permission
 from app.modules.conversations.conversation_dependencies import get_message_service
 from app.modules.conversations.schemas.message_schemas import (
     DeliveryStatus,
@@ -25,9 +26,10 @@ BASE = "/conversations/{conversation_id}/messages"
 
 @router.get(
     BASE,
+    dependencies=[require_permission("message.read")],
     response_model=ApiResponse[PageResult[MessageResponse]],
     summary="Listar los mensajes de una conversación",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def list_messages(
     conversation_id: int = ConversationId,
@@ -52,9 +54,10 @@ def list_messages(
 
 @router.get(
     BASE + "/{message_id}",
+    dependencies=[require_permission("message.read")],
     response_model=ApiResponse[MessageResponse],
     summary="Obtener un mensaje de la conversación",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def get_message(
     conversation_id: int = ConversationId,
@@ -69,10 +72,11 @@ def get_message(
 
 @router.post(
     BASE,
+    dependencies=[require_permission("message.send")],
     response_model=ApiResponse[MessageResponse],
     status_code=201,
     summary="Crear un mensaje saliente interno (queda en cola)",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def create_outbound_message(
     body: OutboundMessageCreateRequest,
@@ -85,9 +89,10 @@ def create_outbound_message(
 
 @router.patch(
     "/messages/{message_id}/delivery-status",
+    dependencies=[require_permission("message.update")],
     response_model=ApiResponse[MessageResponse],
     summary="Actualizar el estado de entrega desde el resultado del proveedor",
-    responses=error_responses(404, 409, 422, 500),
+    responses=error_responses(401, 403, 404, 409, 422, 500),
 )
 def update_delivery_status(
     body: DeliveryStatusRequest,

@@ -2,6 +2,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query
 
+from app.modules.auth.auth_dependencies import require_permission
 from app.modules.staff_members.staff_member_dependencies import get_staff_member_service
 from app.modules.staff_members.schemas.staff_member_request import (
     StaffMemberCreateRequest,
@@ -20,10 +21,11 @@ StaffMemberId = Path(gt=0, description="Identificador del miembro del personal")
 
 @router.post(
     "",
+    dependencies=[require_permission("staff_member.create")],
     response_model=ApiResponse[StaffMemberResponse],
     status_code=201,
     summary="Registrar un miembro del personal a partir de una persona existente",
-    responses=error_responses(409, 422, 500),
+    responses=error_responses(401, 403, 409, 422, 500),
 )
 def create_staff_member(body: StaffMemberCreateRequest, service: StaffMemberService = Depends(get_staff_member_service)):
     staff_member, person = service.create(body.person_id, body.employee_number, body.hire_date)
@@ -34,9 +36,10 @@ def create_staff_member(body: StaffMemberCreateRequest, service: StaffMemberServ
 
 @router.get(
     "",
+    dependencies=[require_permission("staff_member.read")],
     response_model=ApiResponse[StaffMemberListResult],
     summary="Listar personal con paginación, filtros y orden",
-    responses=error_responses(422, 500),
+    responses=error_responses(401, 403, 422, 500),
 )
 def list_staff(
     page_params: PageParams = Depends(),
@@ -75,9 +78,10 @@ def list_staff(
 
 @router.get(
     "/{staff_id}",
+    dependencies=[require_permission("staff_member.read")],
     response_model=ApiResponse[StaffMemberResponse],
     summary="Obtener un miembro del personal por ID",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def get_staff_member(staff_id: int = StaffMemberId, service: StaffMemberService = Depends(get_staff_member_service)):
     staff_member, person = service.get(staff_id)
@@ -86,9 +90,10 @@ def get_staff_member(staff_id: int = StaffMemberId, service: StaffMemberService 
 
 @router.patch(
     "/{staff_id}",
+    dependencies=[require_permission("staff_member.update")],
     response_model=ApiResponse[StaffMemberResponse],
     summary="Actualizar los datos específicos del personal",
-    responses=error_responses(404, 409, 422, 500),
+    responses=error_responses(401, 403, 404, 409, 422, 500),
 )
 def update_staff_member(
     body: StaffMemberUpdateRequest,
@@ -103,9 +108,10 @@ def update_staff_member(
 
 @router.patch(
     "/{staff_id}/status",
+    dependencies=[require_permission("staff_member.update")],
     response_model=ApiResponse[StaffMemberResponse],
     summary="Activar o desactivar un miembro del personal",
-    responses=error_responses(404, 422, 500),
+    responses=error_responses(401, 403, 404, 422, 500),
 )
 def update_staff_member_status(
     body: StaffMemberStatusRequest,
