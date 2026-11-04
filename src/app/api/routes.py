@@ -15,6 +15,7 @@ from app.modules.patients.patient_special_condition_router import (
 from app.modules.conversations.assignment_router import router as assignment_router
 from app.modules.conversations.conversation_router import router as conversation_router
 from app.modules.conversations.message_router import router as message_router
+from app.modules.dashboard.dashboard_router import router as dashboard_router
 from app.modules.permissions.permission_router import router as permissions_router
 from app.modules.persons.person_router import router as persons_router
 from app.modules.procedures.procedure_router import router as procedures_router
@@ -32,6 +33,7 @@ api_router = APIRouter()
 
 # Único grupo público: el login. El resto exige JWT y el permiso de cada operación.
 api_router.include_router(auth_router, prefix="/auth", tags=["Auth"])
+api_router.include_router(dashboard_router, prefix="/dashboard", tags=["Dashboard"])
 api_router.include_router(permissions_router, prefix="/permissions", tags=["Permissions"])
 api_router.include_router(roles_router, prefix="/roles", tags=["Roles"])
 api_router.include_router(
