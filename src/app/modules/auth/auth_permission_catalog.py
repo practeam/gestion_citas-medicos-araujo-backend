@@ -67,6 +67,8 @@ PERMISSION_CATALOG: dict[str, str] = {
     "appointment_detail.read": "Consultar los procedimientos de una cita",
     "appointment_detail.update": "Modificar los procedimientos de una cita",
     "appointment_detail.delete": "Quitar procedimientos de una cita",
+    # Dashboard
+    "dashboard.read": "Consultar el dashboard (indicadores y gráficas de pacientes y citas)",
     # Conversaciones y mensajes
     "conversation.create": "Crear conversaciones",
     "conversation.read": "Consultar conversaciones y sus asignaciones",
