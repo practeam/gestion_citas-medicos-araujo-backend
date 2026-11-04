@@ -78,6 +78,19 @@ def make_clinic(client, name: str | None = None) -> int:
     return ok(client.post("/api/v1/clinics", json=body), 201)["id"]
 
 
+def open_clinic(client, days=range(1, 7), shifts=(("09:00", "13:00"), ("14:00", "18:00"))) -> int:
+    """Crea una clínica con horario habitual (por defecto lunes a sábado, dos turnos) si no existe ninguna."""
+    existing = ok(client.get("/api/v1/clinics"))["items"]
+    if existing:
+        return existing[0]["id"]
+    clinic_id = make_clinic(client)
+    for day in days:
+        for start, end in shifts:
+            body = {"day_of_week": day, "starts_at": start, "ends_at": end, "valid_from": "2026-11-01"}
+            ok(client.post(f"/api/v1/clinics/{clinic_id}/schedules", json=body), 201)
+    return clinic_id
+
+
 def set_clinic_time_zone(session_factory, clinic_id: int, time_zone: str) -> None:
     with session_factory() as session:
         session.execute(
@@ -102,7 +115,7 @@ def make_procedure(
     base_duration_minutes: int = 30,
     is_active: bool = True,
 ) -> int:
-    """Los procedimientos no tienen API todavía: se insertan directamente con el modelo."""
+    """Inserta un procedimiento directamente con el modelo (atajo para pruebas de otros módulos)."""
     from app.modules.procedures.models.procedure_model import Procedure
 
     with session_factory() as session:

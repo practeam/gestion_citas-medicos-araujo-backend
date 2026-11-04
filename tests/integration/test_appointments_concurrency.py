@@ -16,7 +16,7 @@ from app.main import app
 from app.shared.database.base import Base
 from app.shared.database.session import get_db
 from tests.integration.all_models import import_all_models
-from tests.integration.helpers import make_patient, make_staff, ok
+from tests.integration.helpers import make_patient, make_staff, ok, open_clinic
 
 
 def test_two_simultaneous_bookings_only_one_succeeds(tmp_path):
@@ -43,6 +43,7 @@ def test_two_simultaneous_bookings_only_one_succeeds(tmp_path):
     app.dependency_overrides[get_db] = override_get_db
     try:
         with TestClient(app) as setup_client:
+            open_clinic(setup_client)
             staff_id = make_staff(setup_client)
             patients = [make_patient(setup_client) for _ in range(4)]
             body = {"day_of_week": 1, "starts_at": "09:00", "ends_at": "13:00", "valid_from": "2026-11-01"}

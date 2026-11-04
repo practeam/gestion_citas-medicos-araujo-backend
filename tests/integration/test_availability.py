@@ -1,4 +1,4 @@
-"""Servicio único de disponibilidad: precedencia de la spec 16 (sin intersección con la clínica, ADR-006)."""
+"""Servicio único de disponibilidad: precedencia de la spec 16 e intersección con la clínica (spec 22)."""
 
 from datetime import datetime
 
@@ -11,7 +11,7 @@ from app.modules.availability.availability_service import (
     merge_intervals,
     subtract_intervals,
 )
-from tests.integration.helpers import make_clinic, make_staff, ok, set_clinic_time_zone
+from tests.integration.helpers import make_clinic, make_staff, ok, open_clinic, set_clinic_time_zone
 
 
 def dt(value: str) -> datetime:
@@ -194,9 +194,18 @@ def test_clinic_exception_and_override_apply_to_the_clinic(client, session_facto
     ]
 
 
-def test_clinic_data_does_not_affect_staff_availability(client, session_factory, staff_id):
-    """No existe relación clinic↔staff en el modelo: el personal solo usa sus propios datos."""
-    clinic_id = make_clinic(client)
+def test_staff_intervals_alone_ignore_the_clinic_but_effective_ones_do_not(client, session_factory, staff_id):
+    clinic_id = open_clinic(client)
     ok(client.post("/api/v1/schedule-exceptions", json={"clinic_id": clinic_id, "exception_type": "closure", "starts_at": "2026-11-02T00:00:00-05:00", "ends_at": "2026-11-03T00:00:00-05:00"}), 201)
     add_schedule(client, staff_id)
-    assert len(intervals(session_factory, staff_id)) == 1
+    assert len(intervals(session_factory, staff_id)) == 1  # solo datos del personal
+    with session_factory() as session:
+        assert AvailabilityService(session).effective_staff_intervals(staff_id, *DAY) == []
+
+
+def test_effective_intervals_intersect_clinic_and_staff(client, session_factory, staff_id):
+    open_clinic(client)  # 09-13 y 14-18
+    add_schedule(client, staff_id, start="09:00", end="17:00")
+    with session_factory() as session:
+        result = AvailabilityService(session).effective_staff_intervals(staff_id, *DAY)
+    assert result == [iv("2026-11-02T14:00:00Z", "2026-11-02T18:00:00Z"), iv("2026-11-02T19:00:00Z", "2026-11-02T22:00:00Z")]

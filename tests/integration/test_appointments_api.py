@@ -5,6 +5,7 @@ from tests.integration.helpers import (
     make_patient,
     make_staff,
     ok,
+    open_clinic,
     set_employment_status,
 )
 
@@ -15,6 +16,7 @@ END = "2026-11-02T10:45:00-05:00"
 
 
 def schedule(client, staff_id, day=1, start="09:00", end="13:00"):
+    open_clinic(client)  # la clínica debe estar abierta (spec 22)
     body = {"day_of_week": day, "starts_at": start, "ends_at": end, "valid_from": "2026-11-01"}
     return ok(client.post(f"/api/v1/staff-members/{staff_id}/schedules", json=body), 201)["id"]
 
@@ -108,11 +110,74 @@ def test_exceptions_and_overrides_are_part_of_the_availability(client, setup):
     assert book(client, p, s, "2026-11-07T10:00:00-05:00", "2026-11-07T10:45:00-05:00").status_code == 201
 
 
-def test_a_clinic_exception_does_not_block_appointments(client, setup):
-    """`clinic` no se relaciona con citas ni con personal (spec 17 modificada, ADR-006)."""
-    clinic_id = ok(client.post("/api/v1/clinics", json={"name": "Sede", "address": "Av. 1"}), 201)["id"]
-    ok(client.post("/api/v1/schedule-exceptions", json={"clinic_id": clinic_id, "exception_type": "closure", "starts_at": "2026-11-02T00:00:00-05:00", "ends_at": "2026-11-03T00:00:00-05:00"}), 201)
-    assert book(client, setup["patient"], setup["staff"]).status_code == 201
+def test_a_clinic_exception_blocks_appointments(client, setup):
+    p, s = setup["patient"], setup["staff"]
+    clinic_id = open_clinic(client)
+    ok(client.post("/api/v1/schedule-exceptions", json={"clinic_id": clinic_id, "exception_type": "closure", "starts_at": "2026-11-02T10:00:00-05:00", "ends_at": "2026-11-02T11:00:00-05:00"}), 201)
+    assert_error(book(client, p, s), 409)  # coincide
+    assert_error(book(client, p, s, "2026-11-02T10:30:00-05:00", "2026-11-02T11:15:00-05:00"), 409)  # parcial
+    assert book(client, p, s, "2026-11-02T11:00:00-05:00", "2026-11-02T11:45:00-05:00").status_code == 201
+
+
+def test_clinic_closed_or_lunch_break_rejects(client):
+    open_clinic(client)
+    p, s = make_patient(client), make_staff(client)
+    for day in (1, 7):
+        schedule(client, s, day=day, start="09:00", end="18:00")  # el personal cubre todo el día
+    assert_error(book(client, p, s, "2026-11-02T12:30:00-05:00", "2026-11-02T13:30:00-05:00"), 409)  # cruza el almuerzo
+    assert_error(book(client, p, s, "2026-11-02T13:00:00-05:00", "2026-11-02T14:00:00-05:00"), 409)  # almuerzo
+    assert_error(book(client, p, s, "2026-11-02T17:30:00-05:00", "2026-11-02T18:30:00-05:00"), 409)  # pasa el cierre
+    assert_error(book(client, p, s, "2026-11-02T08:30:00-05:00", "2026-11-02T09:30:00-05:00"), 409)  # antes de abrir
+    assert_error(book(client, p, s, "2026-11-08T10:00:00-05:00", "2026-11-08T11:00:00-05:00"), 409)  # domingo cerrado
+    assert_error(book(client, p, s, "2026-11-02T13:30:00-05:00", "2026-11-02T14:30:00-05:00"), 409)  # cruza 13-14
+    assert book(client, p, s, "2026-11-02T14:00:00-05:00", "2026-11-02T15:00:00-05:00").status_code == 201
+
+
+def test_staff_schedule_cannot_enable_a_closed_clinic(client):
+    p = make_patient(client)
+    s = make_staff(client)
+    open_clinic(client, shifts=(("09:00", "13:00"),))
+    schedule(client, s, start="09:00", end="18:00")
+    assert book(client, p, s, "2026-11-02T10:00:00-05:00", "2026-11-02T11:00:00-05:00").status_code == 201
+    assert_error(book(client, p, s, "2026-11-02T15:00:00-05:00", "2026-11-02T16:00:00-05:00"), 409)
+
+
+def _sunday_opening(client):
+    """Clínica cerrada los domingos con apertura extraordinaria 09:00-13:00 el 2026-11-08."""
+    clinic_id = open_clinic(client)
+    ok(client.post("/api/v1/schedule-overrides", json={"clinic_id": clinic_id, "starts_at": "2026-11-08T09:00:00-05:00", "ends_at": "2026-11-08T13:00:00-05:00"}), 201)
+
+
+def test_clinic_override_does_not_enable_staff_without_own_availability(client):
+    _sunday_opening(client)
+    p, s = make_patient(client), make_staff(client)
+    assert_error(book(client, p, s, "2026-11-08T10:00:00-05:00", "2026-11-08T11:00:00-05:00"), 409)
+
+
+def test_clinic_override_with_regular_or_individual_availability(client):
+    _sunday_opening(client)
+    p = make_patient(client)
+    regular, individual = make_staff(client), make_staff(client)
+    schedule(client, regular, day=7, start="09:00", end="13:00")
+    assert book(client, p, regular, "2026-11-08T10:00:00-05:00", "2026-11-08T11:00:00-05:00").status_code == 201
+    ok(client.post("/api/v1/schedule-overrides", json={"staff_member_id": individual, "starts_at": "2026-11-08T09:00:00-05:00", "ends_at": "2026-11-08T13:00:00-05:00"}), 201)
+    assert book(client, p, individual, "2026-11-08T10:00:00-05:00", "2026-11-08T11:00:00-05:00").status_code == 201
+
+
+def test_individual_override_never_exceeds_the_clinic_opening(client):
+    _sunday_opening(client)
+    p, s = make_patient(client), make_staff(client)
+    ok(client.post("/api/v1/schedule-overrides", json={"staff_member_id": s, "starts_at": "2026-11-08T09:00:00-05:00", "ends_at": "2026-11-08T16:00:00-05:00"}), 201)
+    assert_error(book(client, p, s, "2026-11-08T12:00:00-05:00", "2026-11-08T14:00:00-05:00"), 409)
+    assert book(client, p, s, "2026-11-08T12:00:00-05:00", "2026-11-08T13:00:00-05:00").status_code == 201
+
+
+def test_reschedule_to_unavailable_time_is_rejected(client, setup):
+    p, s = setup["patient"], setup["staff"]
+    appointment_id = ok(book(client, p, s), 201)["id"]
+    clinic_id = open_clinic(client)
+    ok(client.post("/api/v1/schedule-exceptions", json={"clinic_id": clinic_id, "exception_type": "closure", "starts_at": "2026-11-02T11:00:00-05:00", "ends_at": "2026-11-02T12:00:00-05:00"}), 201)
+    assert_error(client.patch(f"{URL}/{appointment_id}", json={"starts_at": "2026-11-02T11:15:00-05:00", "ends_at": "2026-11-02T11:45:00-05:00"}), 409)
 
 
 def test_overlapping_appointments_of_the_same_staff_are_rejected(client, setup):
