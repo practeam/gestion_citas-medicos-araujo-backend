@@ -1,5 +1,8 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
+
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -18,6 +21,20 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     app_timezone: str = "America/Lima"
     database_url: str
+
+    # Seguridad (módulo `auth`). Solo algoritmos HMAC: el cliente nunca elige el algoritmo.
+    jwt_secret_key: str = Field(min_length=32)
+    jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
+    jwt_access_token_expire_minutes: int = Field(default=60, gt=0)
+    cors_allowed_origins: str = "*"
+
+    # Credenciales iniciales del administrador (solo las usa el bootstrap, nunca para restablecer).
+    admin_email: str = "admin@amin.com"
+    admin_password: str = "admin123"
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_allowed_origins.split(",") if origin.strip()]
 
 
 @lru_cache

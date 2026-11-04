@@ -26,7 +26,10 @@ def _json(code: int, message: str, details: dict[str, object] | None = None) -> 
 
 
 async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
-    return _json(exc.status_code, exc.message)
+    response = _json(exc.status_code, exc.message)
+    if exc.headers:
+        response.headers.update(exc.headers)
+    return response
 
 
 async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:

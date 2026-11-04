@@ -6,6 +6,8 @@ T = TypeVar("T")
 
 ERROR_DESCRIPTIONS = {
     400: "Solicitud incorrecta",
+    401: "No autenticado: falta el token o no es válido",
+    403: "El usuario autenticado no tiene el permiso requerido",
     404: "Recurso no encontrado",
     409: "Conflicto con el estado actual del recurso",
     422: "Los datos enviados no son válidos",
