@@ -18,6 +18,15 @@ class AppointmentRepository:
     def get(self, appointment_id: int) -> Appointment | None:
         return self._session.get(Appointment, appointment_id)
 
+    def get_for_update(self, appointment_id: int) -> Appointment | None:
+        """Obtiene la cita bloqueando su fila (`SELECT ... FOR UPDATE`) y refrescando sus datos."""
+        return self._session.scalars(
+            select(Appointment)
+            .where(Appointment.id == appointment_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).first()
+
     def add(self, appointment: Appointment) -> None:
         self._session.add(appointment)
         self._session.flush()

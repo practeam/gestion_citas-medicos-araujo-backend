@@ -49,6 +49,13 @@ class AppointmentService:
             raise AppointmentNotFoundError()
         return appointment
 
+    def get_locked(self, appointment_id: int) -> Appointment:
+        """Como `get`, pero bloquea la fila de la cita hasta el fin de la transacción."""
+        appointment = self._repository.get_for_update(appointment_id)
+        if appointment is None:
+            raise AppointmentNotFoundError()
+        return appointment
+
     def list(
         self,
         patient_id: int | None,
@@ -79,9 +86,10 @@ class AppointmentService:
     def create(
         self, patient_id: int, staff_member_id: int, starts_at: datetime, ends_at: datetime, reason: str | None
     ) -> Appointment:
+        self._ensure_valid_interval(starts_at, ends_at)
         self._ensure_patient_allowed(patient_id)
-        self._ensure_staff_allowed(staff_member_id)
-        self._ensure_slot_is_free(staff_member_id, starts_at, ends_at, exclude_id=None)
+        self._ensure_staff_allowed(staff_member_id)  # valida al personal y toma su bloqueo
+        self._ensure_slot_is_free(staff_member_id, starts_at, ends_at, exclude_id=None, locked=True)
 
         appointment = Appointment(
             patient_id=patient_id,
@@ -108,8 +116,7 @@ class AppointmentService:
         staff_member_id = changes.get("staff_member_id", appointment.staff_member_id)
         starts_at = changes.get("starts_at", appointment.starts_at)
         ends_at = changes.get("ends_at", appointment.ends_at)
-        if ends_at <= starts_at:
-            raise AppointmentInvalidIntervalError()
+        self._ensure_valid_interval(starts_at, ends_at)
 
         schedule_changed = (
             staff_member_id != appointment.staff_member_id
@@ -117,10 +124,11 @@ class AppointmentService:
             or ends_at != appointment.ends_at
         )
         if schedule_changed:
+            # Bloqueo en orden ascendente de ID (anterior y nuevo) para evitar interbloqueos.
+            for locked_id in sorted({appointment.staff_member_id, staff_member_id}):
+                self._repository.lock_staff_member(locked_id)
             if staff_member_id != appointment.staff_member_id:
-                self._ensure_staff_allowed(staff_member_id)
-            else:
-                self._repository.lock_staff_member(staff_member_id)
+                self._ensure_staff_allowed(staff_member_id, lock=False)
             self._ensure_slot_is_free(staff_member_id, starts_at, ends_at, exclude_id=appointment.id, locked=True)
             self._ensure_details_fit(appointment.id, starts_at, ends_at)
 
@@ -143,6 +151,13 @@ class AppointmentService:
             raise AppointmentInvalidTransitionError(
                 f"No se permite pasar de '{appointment.status}' a '{status}'"
             )
+        if status in BLOCKING_STATUSES and appointment.status not in BLOCKING_STATUSES:
+            # Vuelve a ocupar agenda: mismo control de concurrencia y solapamiento que al reservar.
+            self._repository.lock_staff_member(appointment.staff_member_id)
+            self._ensure_slot_is_free(
+                appointment.staff_member_id, appointment.starts_at, appointment.ends_at,
+                exclude_id=appointment.id, locked=True,
+            )  # fmt: skip
         appointment.status = status
         self._repository.add(appointment)
         self._session.commit()
@@ -162,13 +177,21 @@ class AppointmentService:
         if not (patient.is_active and person.is_active):
             raise AppointmentPatientNotAllowedError()
 
-    def _ensure_staff_allowed(self, staff_member_id: int) -> None:
-        """Existe y puede recibir trabajo; además toma el bloqueo de reservas de ese trabajador."""
+    @staticmethod
+    def _ensure_valid_interval(starts_at: datetime, ends_at: datetime) -> None:
+        if starts_at.tzinfo is None or ends_at.tzinfo is None:
+            raise AppointmentInvalidIntervalError("starts_at y ends_at deben incluir zona horaria")
+        if ends_at <= starts_at:
+            raise AppointmentInvalidIntervalError()
+
+    def _ensure_staff_allowed(self, staff_member_id: int, lock: bool = True) -> None:
+        """Existe y puede recibir trabajo; por defecto toma además el bloqueo de reservas del trabajador."""
         try:
             self._staff.ensure_can_receive_work(staff_member_id)
         except StaffMemberNotFoundError as exc:
             raise AppointmentStaffNotFoundError() from exc
-        self._repository.lock_staff_member(staff_member_id)
+        if lock:
+            self._repository.lock_staff_member(staff_member_id)
 
     def _ensure_slot_is_free(
         self,

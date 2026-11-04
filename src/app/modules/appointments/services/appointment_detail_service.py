@@ -114,7 +114,8 @@ class AppointmentDetailService:
         return detail
 
     def _editable_appointment(self, appointment_id: int) -> Appointment:
-        appointment = self._appointments.get(appointment_id)
+        # Bloquea la fila de la cita antes de sumar o modificar sus detalles (evita carreras).
+        appointment = self._appointments.get_locked(appointment_id)
         if appointment.status not in BLOCKING_STATUSES:  # completada o cancelada: se conserva el historial
             raise AppointmentDetailsLockedError()
         return appointment
