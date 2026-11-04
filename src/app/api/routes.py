@@ -16,6 +16,7 @@ from app.modules.conversations.conversation_router import router as conversation
 from app.modules.conversations.message_router import router as message_router
 from app.modules.permissions.permission_router import router as permissions_router
 from app.modules.persons.person_router import router as persons_router
+from app.modules.procedures.procedure_router import router as procedures_router
 from app.modules.roles.role_permission_router import router as role_permission_router
 from app.modules.roles.role_router import router as roles_router
 from app.modules.staff_members.staff_member_router import router as staff_router
@@ -37,6 +38,7 @@ api_router.include_router(specialties_router, prefix="/specialties", tags=["Spec
 api_router.include_router(clinics_router, prefix="/clinics", tags=["Clinics"])
 api_router.include_router(persons_router, prefix="/persons", tags=["Persons"])
 api_router.include_router(patients_router, prefix="/patients", tags=["Patients"])
+api_router.include_router(procedures_router, prefix="/procedures", tags=["Procedures"])
 api_router.include_router(staff_router, prefix="/staff", tags=["Staff"])
 api_router.include_router(staff_role_router, tags=["Staff roles"])
 api_router.include_router(role_permission_router, tags=["Role permissions"])
