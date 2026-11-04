@@ -13,6 +13,8 @@ class Appointment(TimestampMixin, Base):
         CheckConstraint("ends_at > starts_at", name="ends_after_starts"),
         Index("ix_appointment_staff_member_id_starts_at_ends_at", "staff_member_id", "starts_at", "ends_at"),
         Index("ix_appointment_patient_id_starts_at", "patient_id", "starts_at"),
+        # Dashboard (spec 24): rangos por `starts_at` sin filtrar por personal ni paciente, y conteo por estado.
+        Index("ix_appointment_starts_at_status", "starts_at", "status"),
     )
 
     id: Mapped[int] = mapped_column(Identity(always=False), primary_key=True)

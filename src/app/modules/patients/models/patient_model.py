@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, ForeignKey, Identity, String, Text, text, true
+from sqlalchemy import Boolean, ForeignKey, Identity, Index, String, Text, text, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.shared.database.base import Base, TimestampMixin
@@ -9,6 +9,8 @@ from app.shared.database.types import UTCDateTime
 
 class Patient(TimestampMixin, Base):
     __tablename__ = "patient"
+    # Dashboard (spec 24): conteos y series por `registered_at`.
+    __table_args__ = (Index("ix_patient_registered_at", "registered_at"),)
 
     id: Mapped[int] = mapped_column(Identity(always=False), primary_key=True)
     person_id: Mapped[int] = mapped_column(
