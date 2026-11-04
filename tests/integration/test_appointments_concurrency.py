@@ -13,10 +13,11 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
 from app.main import app
+from app.modules.auth.auth_dependencies import get_current_user
 from app.shared.database.base import Base
 from app.shared.database.session import get_db
 from tests.integration.all_models import import_all_models
-from tests.integration.helpers import make_patient, make_staff, ok, open_clinic
+from tests.integration.helpers import all_permissions_user, make_patient, make_staff, ok, open_clinic
 
 
 def test_two_simultaneous_bookings_only_one_succeeds(tmp_path):
@@ -41,6 +42,7 @@ def test_two_simultaneous_bookings_only_one_succeeds(tmp_path):
             yield session
 
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_current_user] = all_permissions_user
     try:
         with TestClient(app) as setup_client:
             open_clinic(setup_client)

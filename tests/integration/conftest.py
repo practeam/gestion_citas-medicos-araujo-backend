@@ -7,8 +7,10 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.main import app
+from app.modules.auth.auth_dependencies import get_current_user
 from app.shared.database.base import Base
 from tests.integration.all_models import import_all_models
+from tests.integration.helpers import all_permissions_user
 from app.shared.database.session import get_db
 
 
@@ -27,12 +29,35 @@ def session_factory() -> Iterator[sessionmaker[Session]]:
 
 
 @pytest.fixture
-def client(session_factory: sessionmaker[Session]) -> Iterator[TestClient]:
+def anon_client(session_factory: sessionmaker[Session]) -> Iterator[TestClient]:
+    """Cliente con la seguridad real (sin token): para probar autenticación y autorización."""
+
     def override_get_db() -> Iterator[Session]:
         with session_factory() as session:
             yield session
 
     app.dependency_overrides[get_db] = override_get_db
+    with TestClient(app, raise_server_exceptions=False) as test_client:
+        yield test_client
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def client(session_factory: sessionmaker[Session]) -> Iterator[TestClient]:
+    """Cliente de las pruebas funcionales: un usuario de prueba con todos los permisos del catálogo.
+
+    Solo sustituye la identificación (`get_current_user`); la comprobación del permiso de cada
+    endpoint sigue siendo real. Los datos de seguridad de la base no se crean, para no alterar los
+    conteos de personas, personal, roles y permisos de las demás pruebas.
+    """
+
+    def override_get_db() -> Iterator[Session]:
+        with session_factory() as session:
+            yield session
+
+    user = all_permissions_user()
+    app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_current_user] = lambda: user
     with TestClient(app, raise_server_exceptions=False) as test_client:
         yield test_client
     app.dependency_overrides.clear()

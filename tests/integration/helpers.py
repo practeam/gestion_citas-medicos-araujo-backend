@@ -7,6 +7,17 @@ from sqlalchemy import text
 _counter = {"n": 0}
 
 
+def all_permissions_user():
+    """Usuario de prueba con todos los permisos del catálogo (sustituye a `get_current_user`)."""
+    from app.modules.auth.auth_permission_catalog import PERMISSION_CATALOG
+    from app.modules.auth.services.auth_service import AuthenticatedUser
+
+    return AuthenticatedUser(
+        person_id=0, staff_member_id=0, first_name="Test", last_name="Usuario",
+        maternal_last_name=None, email=None, roles=(), permissions=frozenset(PERMISSION_CATALOG),
+    )  # fmt: skip
+
+
 def unique(prefix: str) -> str:
     _counter["n"] += 1
     return f"{prefix}{_counter['n']}"
