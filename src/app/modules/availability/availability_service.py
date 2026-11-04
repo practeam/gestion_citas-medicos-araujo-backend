@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.modules.appointments.appointment_constants import BLOCKING_STATUSES
 from app.modules.appointments.models.appointment_model import Appointment
+from app.modules.clinics.models.clinic_model import Clinic
 from app.modules.clinics.services.clinic_service import ClinicService
 from app.modules.schedules.models.clinic_schedule_model import ClinicSchedule
 from app.modules.schedules.models.schedule_exception_model import ScheduleException
@@ -58,6 +59,17 @@ def clip_intervals(intervals: list[Interval], start: datetime, end: datetime) ->
     return [i for i in clipped if i.start < i.end]
 
 
+def intersect_intervals(first: list[Interval], second: list[Interval]) -> list[Interval]:
+    """Intersección de dos listas de intervalos; el resultado nunca excede a ninguna de las dos."""
+    result: list[Interval] = []
+    for a in merge_intervals(first):
+        for b in merge_intervals(second):
+            start, end = max(a.start, b.start), min(a.end, b.end)
+            if start < end:
+                result.append(Interval(start, end))
+    return merge_intervals(result)
+
+
 def interval_fits(intervals: list[Interval], start: datetime, end: datetime) -> bool:
     """La duración completa debe caber dentro de un único intervalo disponible."""
     return any(i.start <= start and end <= i.end for i in intervals)
@@ -68,8 +80,12 @@ class AvailabilityService:
 
     Precedencia (spec 16): horarios semanales activos y vigentes → + modificaciones activas →
     − excepciones (tienen prioridad sobre las modificaciones) → − citas que bloquean agenda.
-    `clinic` no se relaciona con `staff_member` ni con `appointment` en el modelo, por lo que la
-    disponibilidad del personal no se intersecta con la de la clínica (ADR-006).
+
+    Para las citas (spec 22, que sustituye al ADR-006) la disponibilidad efectiva del personal es
+    `apertura de la clínica ∩ (horario semanal del personal ∪ overrides del personal) − excepciones
+    del personal`. La apertura de la clínica ya incluye sus overrides (aperturas extraordinarias) y
+    descuenta sus excepciones; por sí sola no habilita a nadie y un override individual nunca la amplía.
+    Como `clinic` no se relaciona con `staff_member`, se usa la unión de las clínicas activas.
     """
 
     def __init__(self, session: Session, timezone_name: str | None = None) -> None:
@@ -94,10 +110,38 @@ class AvailabilityService:
             ClinicSchedule, "clinic_id", clinic_id, ZoneInfo(clinic.time_zone), window_start, window_end
         )
 
+    def open_clinic_intervals(self, window_start: datetime, window_end: datetime) -> list[Interval]:
+        """Apertura efectiva (horario + overrides − excepciones) de las clínicas activas."""
+        clinic_ids = self._session.scalars(select(Clinic.id).where(Clinic.is_active.is_(True))).all()
+        intervals: list[Interval] = []
+        for clinic_id in clinic_ids:
+            intervals += self.clinic_intervals(clinic_id, window_start, window_end)
+        return merge_intervals(intervals)
+
+    def effective_staff_intervals(
+        self, staff_member_id: int, window_start: datetime, window_end: datetime
+    ) -> list[Interval]:
+        """Intervalos en los que el personal puede recibir citas (ver la docstring de la clase)."""
+        clinic_open = self.open_clinic_intervals(window_start, window_end)
+        if not clinic_open:
+            return []
+        weekly = self._weekly_intervals(
+            StaffSchedule, "staff_member_id", staff_member_id, self._timezone,
+            window_start.astimezone(self._timezone).date(), window_end.astimezone(self._timezone).date(),
+        )  # fmt: skip
+        utc_start, utc_end = window_start.astimezone(UTC), window_end.astimezone(UTC)
+        overrides = self._intervals(
+            ScheduleOverride, "staff_member_id", staff_member_id, utc_start, utc_end, only_active=True
+        )
+        exceptions = self._intervals(ScheduleException, "staff_member_id", staff_member_id, utc_start, utc_end)
+        own = subtract_intervals(merge_intervals(weekly + overrides), exceptions)
+        return clip_intervals(intersect_intervals(own, clinic_open), utc_start, utc_end)
+
     # --- comprobaciones para citas ------------------------------------------------------------
 
     def is_within_staff_schedule(self, staff_member_id: int, start: datetime, end: datetime) -> bool:
-        return interval_fits(self.staff_intervals(staff_member_id, start, end), start, end)
+        """Todo el intervalo está cubierto de forma continua por la disponibilidad efectiva."""
+        return interval_fits(self.effective_staff_intervals(staff_member_id, start, end), start, end)
 
     def has_conflicting_appointment(
         self, staff_member_id: int, start: datetime, end: datetime, exclude_id: int | None = None
