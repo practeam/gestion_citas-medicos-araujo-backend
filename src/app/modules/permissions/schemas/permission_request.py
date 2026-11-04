@@ -2,14 +2,14 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, StrictBool, StringConstraints
 
-# Convención `<recurso>.<accion>` en minúsculas, p. ej. `appointment.cancel` (spec 02).
+# Minúsculas y snake_case, p. ej. `permission_create`; el punto es opcional (`appointment.cancel`).
 PermissionName = Annotated[
     str,
     StringConstraints(
         strip_whitespace=True,
         min_length=1,
         max_length=120,
-        pattern=r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$",
+        pattern=r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$",
     ),
 ]
 

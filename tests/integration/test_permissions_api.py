@@ -39,7 +39,7 @@ def test_create_rejects_empty_name(client, name):
     assert body["data"]["details"]["errors"][0]["loc"] == ["body", "name"]
 
 
-@pytest.mark.parametrize("name", ["person", "Person.create", "person..create", "person.create!"])
+@pytest.mark.parametrize("name", ["Permission_create", "Person.create", "person..create", "person.create!"])
 def test_create_rejects_invalid_format(client, name):
     assert_error(create(client, name), 422)
 

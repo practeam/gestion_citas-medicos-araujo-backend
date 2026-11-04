@@ -26,7 +26,7 @@ Prefijo `/api/v1/permissions`, envoltorio común de la Skill 02. Detalle de camp
 
 ## Reglas de negocio
 
-- `name` debe cumplir `^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$` tras eliminar los espacios externos (máx. 120 caracteres).
+- `name` debe cumplir `^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$` tras eliminar los espacios externos (máx. 120 caracteres).
 - **Unicidad:** como el formato solo admite minúsculas, la comparación exacta equivale a una insensible a mayúsculas. La restricción `UNIQUE` de la base de datos respalda la comprobación ante concurrencia (se traduce a 409).
 - **`name` es inmutable:** el cuerpo del PATCH no lo admite y enviarlo produce 422 (`extra="forbid"`).
 - Desactivar un permiso solo cambia `is_active`; el registro no se elimina y sigue siendo consultable.

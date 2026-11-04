@@ -9,7 +9,7 @@ from app.modules.permissions.schemas.permission_request import (
 
 
 @pytest.mark.parametrize(
-    "name", ["person.create", "appointment.cancel", "schedule.manage", "a.b.c", "role_x.manage_all"]
+    "name", ["permission_create", "permission_update", "person", "person.create", "appointment.cancel", "schedule.manage", "a.b.c", "role_x.manage_all"]
 )
 def test_valid_names(name):
     assert PermissionCreateRequest(name=name).name == name
@@ -21,7 +21,7 @@ def test_name_outer_spaces_are_stripped():
 
 @pytest.mark.parametrize(
     "name",
-    ["", "   ", "person", "Person.create", "person.Create", "person..create", ".create",
+    ["", "   ", "Person.create", "Permission_create", "permission-create", "_create", "person.Create", "person..create", ".create",
      "person.", "1person.create", "person.create-all", "person create", "persona.crear!"],
 )  # fmt: skip
 def test_invalid_names(name):
