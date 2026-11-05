@@ -45,7 +45,8 @@ def make_person(client, first_name="Ana", last_name="Pérez", **extra) -> int:
 
 def make_staff(client, **person_extra) -> int:
     person_id = make_person(client, **person_extra)
-    return ok(client.post("/api/v1/staff", json={"person_id": person_id}), 201)["id"]
+    body = {"person_id": person_id, "email": f"{unique('staff')}@clinica.com", "password": "clave-segura-1"}
+    return ok(client.post("/api/v1/staff", json=body), 201)["id"]
 
 
 def make_patient(client, **person_extra) -> int:

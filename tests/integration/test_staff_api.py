@@ -10,8 +10,14 @@ def make_person(client, first_name="Ana", last_name="Pérez", **extra):
     return response.json()["data"]["result"]["id"]
 
 
+_emails = {"n": 0}
+
+
 def create(client, person_id, **extra):
-    return client.post(URL, json={"person_id": person_id, **extra})
+    """Crea personal con las credenciales obligatorias (correo único y contraseña) salvo que se indiquen."""
+    _emails["n"] += 1
+    body = {"person_id": person_id, "email": f"staff{_emails['n']}@clinica.com", "password": "clave-segura-1", **extra}
+    return client.post(URL, json=body)
 
 
 def assert_error(response, code):
@@ -75,7 +81,80 @@ def test_employee_number_must_be_unique(client):
 )  # fmt: skip
 def test_create_rejects_invalid_payload(client, payload):
     make_person(client)
-    assert_error(client.post(URL, json=payload), 422)
+    body = {"email": "a@clinica.com", "password": "clave-segura-1", **payload}
+    assert_error(client.post(URL, json=body), 422)
+
+
+# --- correo y contraseña obligatorios al crear --------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "credentials",
+    [{}, {"email": "a@clinica.com"}, {"password": "clave-segura-1"}, {"email": None, "password": "clave-segura-1"},
+     {"email": "a@clinica.com", "password": None}, {"email": "no-es-correo", "password": "clave-segura-1"},
+     {"email": "a@clinica.com", "password": "corta"}, {"email": "a@clinica.com", "password": ""},
+     {"email": "a@clinica.com", "password": "x" * 129}],
+)  # fmt: skip
+def test_email_and_password_are_required_and_validated_on_create(client, credentials):
+    person_id = make_person(client)
+    assert_error(client.post(URL, json={"person_id": person_id, **credentials}), 422)
+
+
+def test_create_stores_the_email_and_a_password_hash_without_exposing_them(client, session_factory):
+    person_id = make_person(client)
+    response = client.post(URL, json={"person_id": person_id, "email": "Doc@Clinica.com", "password": "clave-segura-1"})
+    result = response.json()["data"]["result"]
+    assert response.status_code == 201
+    assert "clave-segura-1" not in response.text and "argon2" not in response.text
+    assert "password_hash" not in result and "password_hash" not in result["person"]
+    assert client.get(f"{PERSONS}/{person_id}").json()["data"]["result"]["email"].lower() == "doc@clinica.com"
+    with session_factory() as session:
+        stored = session.execute(text("SELECT password_hash FROM person WHERE id=:id"), {"id": person_id}).scalar()
+    assert stored.startswith("$argon2id$") and "clave-segura-1" not in stored
+
+
+def test_staff_email_must_be_unique_among_staff(client):
+    a, b = make_person(client), make_person(client, "Luis", "Gómez")
+    assert create(client, a, email="mismo@clinica.com").status_code == 201
+    body = assert_error(create(client, b, email="MISMO@clinica.com"), 409)
+    assert "correo" in body["message"]
+    assert client.get(f"{PERSONS}/{b}").json()["data"]["result"]["email"] is None  # no se guardó nada
+
+
+def test_failed_creation_does_not_change_the_person(client, session_factory):
+    person_id = make_person(client, email="original@clinica.com")
+    assert_error(client.post(URL, json={"person_id": person_id, "email": "otro@clinica.com", "password": "corta"}), 422)
+    assert client.get(f"{PERSONS}/{person_id}").json()["data"]["result"]["email"] == "original@clinica.com"
+    with session_factory() as session:
+        assert session.execute(text("SELECT password_hash FROM person")).scalar() is None
+
+
+# --- contraseña opcional al editar ----------------------------------------------------------------
+
+
+def test_password_can_be_changed_and_is_optional_on_update(client, session_factory):
+    from app.modules.auth.services.password_service import verify_password
+
+    person_id = make_person(client)
+    create(client, person_id)
+
+    def stored_hash():
+        with session_factory() as session:
+            return session.execute(text("SELECT password_hash FROM person WHERE id=:id"), {"id": person_id}).scalar()
+
+    before = stored_hash()
+    assert client.patch(f"{URL}/1", json={"hire_date": "2021-01-01"}).status_code == 200  # sin contraseña: no cambia
+    assert stored_hash() == before
+    response = client.patch(f"{URL}/1", json={"password": "nueva-clave-2"})
+    assert response.status_code == 200 and "nueva-clave-2" not in response.text
+    after = stored_hash()
+    assert after != before and verify_password(after, "nueva-clave-2") and not verify_password(after, "clave-segura-1")
+
+
+@pytest.mark.parametrize("payload", [{"password": None}, {"password": "corta"}, {"password": "x" * 129}, {"email": "x@y.com"}])
+def test_update_rejects_invalid_password_or_email_change(client, payload):
+    create(client, make_person(client))
+    assert_error(client.patch(f"{URL}/1", json=payload), 422)
 
 
 def test_creating_staff_does_not_duplicate_or_change_person(client, session_factory):
@@ -180,13 +259,12 @@ def test_list_rejects_invalid_query(client, params):
     assert_error(client.get(URL, params=params), 422)
 
 
-def test_registering_staff_assigns_no_roles_specialties_or_credentials(client, session_factory):
+def test_registering_staff_assigns_no_roles_or_specialties(client, session_factory):
     person_id = make_person(client)
     create(client, person_id)
     with session_factory() as session:
         assert session.execute(text("SELECT COUNT(*) FROM staff_role")).scalar() == 0
         assert session.execute(text("SELECT COUNT(*) FROM staff_specialty")).scalar() == 0
-        assert session.execute(text("SELECT password_hash FROM person")).scalar() is None
 
 
 def test_response_does_not_expose_employment_status_or_relations(client):
