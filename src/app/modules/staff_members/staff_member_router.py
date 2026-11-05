@@ -24,11 +24,13 @@ StaffMemberId = Path(gt=0, description="Identificador del miembro del personal")
     dependencies=[require_permission("staff_member.create")],
     response_model=ApiResponse[StaffMemberResponse],
     status_code=201,
-    summary="Registrar un miembro del personal a partir de una persona existente",
+    summary="Registrar un miembro del personal a partir de una persona existente (correo y contraseña obligatorios)",
     responses=error_responses(401, 403, 409, 422, 500),
 )
 def create_staff_member(body: StaffMemberCreateRequest, service: StaffMemberService = Depends(get_staff_member_service)):
-    staff_member, person = service.create(body.person_id, body.employee_number, body.hire_date)
+    staff_member, person = service.create(
+        body.person_id, body.employee_number, body.hire_date, body.email, body.password
+    )
     return success_response(
         StaffMemberResponse.build(staff_member, person), "Personal registrado correctamente", 201
     )
@@ -92,7 +94,7 @@ def get_staff_member(staff_id: int = StaffMemberId, service: StaffMemberService 
     "/{staff_id}",
     dependencies=[require_permission("staff_member.update")],
     response_model=ApiResponse[StaffMemberResponse],
-    summary="Actualizar los datos específicos del personal",
+    summary="Actualizar los datos del personal (la contraseña es opcional)",
     responses=error_responses(401, 403, 404, 409, 422, 500),
 )
 def update_staff_member(

@@ -5,8 +5,11 @@ from typing import Any
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.modules.auth.services.password_service import hash_password
 from app.modules.staff_members.models.staff_member_model import StaffMember
 from app.modules.staff_members.staff_member_exceptions import (
+    StaffMemberCredentialsRequiredError,
+    StaffMemberEmailAlreadyExistsError,
     StaffMemberAlreadyExistsError,
     StaffMemberNotAvailableError,
     StaffMemberNotFoundError,
@@ -30,8 +33,15 @@ class StaffMemberService:
         self._persons = PersonService(session)
 
     def create(
-        self, person_id: int, employee_number: str | None, hire_date: date | None
+        self,
+        person_id: int,
+        employee_number: str | None,
+        hire_date: date | None,
+        email: str | None = None,
+        password: str | None = None,
     ) -> tuple[StaffMember, Person]:
+        """Registra al personal. La API exige `email` y `password`; si se omiten (uso interno, p. ej. el
+        bootstrap) la persona debe tener ya ambos, y sus credenciales existentes no se modifican."""
         try:
             person = self._persons.get(person_id)
         except PersonNotFoundError as exc:
@@ -42,6 +52,7 @@ class StaffMemberService:
             raise StaffMemberAlreadyExistsError()
         if employee_number is not None and self._repository.find_by_number(employee_number):
             raise EmployeeNumberAlreadyExistsError()
+        self._apply_credentials(person, email, password)
 
         staff_member = StaffMember(
             person_id=person_id, employee_number=employee_number, hire_date=hire_date
@@ -88,8 +99,15 @@ class StaffMemberService:
         for field in ("employee_number", "hire_date"):
             if field in changes:
                 setattr(staff_member, field, changes[field])
+        if changes.get("password") is not None:
+            person.password_hash = hash_password(changes["password"])
         self._save(staff_member)
         logger.info("StaffMember updated", extra={"event": "staff_member.updated", "staff_member_id": staff_member.id})
+        if changes.get("password") is not None:
+            logger.info(
+                "StaffMember password changed",
+                extra={"event": "staff_member.password_changed", "staff_member_id": staff_member.id},
+            )
         return staff_member, person
 
     def set_status(self, staff_member_id: int, is_active: bool) -> tuple[StaffMember, Person]:
@@ -102,6 +120,17 @@ class StaffMemberService:
             extra={"event": "staff_member.status_changed", "staff_member_id": staff_member.id, "is_active": is_active},
         )
         return staff_member, person
+
+    def _apply_credentials(self, person: Person, email: str | None, password: str | None) -> None:
+        """Guarda correo y contraseña (hash) en la persona; se confirman junto con el personal en `_save`."""
+        email = email or person.email
+        if not email or (password is None and not person.password_hash):
+            raise StaffMemberCredentialsRequiredError()
+        if self._repository.find_staff_by_email(email, exclude_person_id=person.id) is not None:
+            raise StaffMemberEmailAlreadyExistsError()
+        person.email = email
+        if password is not None:
+            person.password_hash = hash_password(password)
 
     def _save(self, staff_member: StaffMember) -> None:
         """Persiste el miembro del personal; las violaciones de unicidad concurrentes se traducen a conflicto."""

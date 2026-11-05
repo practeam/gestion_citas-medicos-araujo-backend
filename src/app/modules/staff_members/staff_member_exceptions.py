@@ -26,3 +26,11 @@ class StaffMemberNotAvailableError(ConflictError):
         "El miembro del personal no puede recibir nuevas citas ni asignaciones "
         "(inactivo, terminado o de licencia)"
     )
+
+
+class StaffMemberCredentialsRequiredError(UnprocessableEntityError):
+    default_message = "El personal debe tener correo electrónico y contraseña"
+
+
+class StaffMemberEmailAlreadyExistsError(ConflictError):
+    default_message = "Ya existe un miembro del personal con ese correo electrónico"

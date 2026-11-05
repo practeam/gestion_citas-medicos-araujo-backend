@@ -71,3 +71,14 @@ class StaffMemberRepository:
             statement.order_by(direction, StaffMember.id).offset(offset).limit(limit)
         ).all()
         return [(row[0], row[1]) for row in rows], total
+
+    def find_staff_by_email(self, email: str, exclude_person_id: int | None = None) -> StaffMember | None:
+        """Miembro del personal cuya persona usa ese correo (sin distinguir mayúsculas); es el identificador de login."""
+        statement = (
+            select(StaffMember)
+            .join(Person, Person.id == StaffMember.person_id)
+            .where(func.lower(Person.email) == email.lower())
+        )
+        if exclude_person_id is not None:
+            statement = statement.where(Person.id != exclude_person_id)
+        return self._session.scalars(statement).first()
