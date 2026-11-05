@@ -34,7 +34,8 @@ El detalle de los campos está en OpenAPI (`/docs`).
 - Unicidad **sin distinguir mayúsculas** (`Admin` y `admin` son el mismo nombre). Se conserva la capitalización enviada. La restricción `UNIQUE` de la base de datos (sensible a mayúsculas) actúa como respaldo ante concurrencia y se traduce a 409.
 - Crear un rol no le concede permisos. Desactivarlo no borra los permisos asociados.
 - Desactivar un rol solo cambia `is_active`; su efecto sobre nuevas asignaciones se aplicará cuando exista `staff_role`.
-- Los roles iniciales (`admin`, `receptionist`, `dentist`, `assistant`) **no se crean automáticamente**. Falta definir la estrategia controlada de datos iniciales.
+- Solo el rol `admin` se crea con la carga controlada `scripts/seed_security.py` (spec 23); los demás roles iniciales (`receptionist`, `dentist`, `assistant`) no se crean automáticamente.
+- Todos los endpoints exigen JWT y el permiso `role.*` correspondiente (ver [auth.md](auth.md)).
 
 ## Errores
 

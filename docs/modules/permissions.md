@@ -30,7 +30,7 @@ Prefijo `/api/v1/permissions`, envoltorio común de la Skill 02. Detalle de camp
 - **Unicidad:** como el formato solo admite minúsculas, la comparación exacta equivale a una insensible a mayúsculas. La restricción `UNIQUE` de la base de datos respalda la comprobación ante concurrencia (se traduce a 409).
 - **`name` es inmutable:** el cuerpo del PATCH no lo admite y enviarlo produce 422 (`extra="forbid"`).
 - Desactivar un permiso solo cambia `is_active`; el registro no se elimina y sigue siendo consultable.
-- No existe borrado, relación con roles ni creación automática de permisos. El catálogo inicial recomendado en la spec no se carga: falta definir el mecanismo controlado de datos iniciales.
+- No existe borrado, relación con roles ni creación automática de permisos. El catálogo de permisos del sistema vive en `auth_permission_catalog.py` y se sincroniza con `scripts/seed_security.py` (spec 23, ver [auth.md](auth.md)); los endpoints exigen `permission.*`.
 
 ## Errores y logs
 
