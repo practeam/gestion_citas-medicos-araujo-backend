@@ -17,6 +17,7 @@ Monolito modular con separación de responsabilidades inspirada en Clean Archite
 | SQLAlchemy 2.x | ORM |
 | Alembic | Migraciones |
 | pydantic / pydantic-settings | Contratos HTTP y configuración por variables de entorno |
+| PyJWT / argon2-cffi | Tokens JWT y hash de contraseñas (módulo `auth`) |
 | pytest | Pruebas |
 
 ## Estructura de carpetas
@@ -52,7 +53,9 @@ sistema_gestion_citas/
 │   │   ├── patients.md
 │   │   ├── staff_members.md
 │   │   ├── schedules.md
+│   │   ├── auth.md
 │   │   ├── availability.md
+│   │   ├── dashboard.md
 │   │   ├── appointments.md
 │   │   └── conversations.md
 │   ├── integrations/                # [cascarón]
@@ -63,8 +66,12 @@ sistema_gestion_citas/
 │   └── versions/
 │       ├── 0001_initial_schema.py   # las 22 entidades (spec 00)
 │       ├── 0002_extend_entities_for_specs_03_08.py   # ADR-005
-│       └── 0003_conversation_assignment_active_unique.py   # spec 21
-├── scripts/                         # [cascarón]
+│       ├── 0003_conversation_assignment_active_unique.py   # spec 21
+│       └── 0004_dashboard_indexes.py   # spec 24
+├── scripts/
+│   ├── seed_security.py             # bootstrap de seguridad (rol admin, permisos, administrador)
+│   ├── export_permission_matrix.py  # matriz endpoint → permiso desde OpenAPI
+│   └── main.py                      # utilidad: imprime el árbol del proyecto
 ├── src/
 │   └── app/
 │       ├── main.py                  # app, logging, manejadores, middleware, api_router
@@ -74,7 +81,7 @@ sistema_gestion_citas/
 │       │       └── request_logging_middleware.py   # X-Request-ID, resultado y duración
 │       ├── core/
 │       │   ├── config.py            # configuración (Settings)
-│       │   ├── exceptions.py        # AppError, NotFoundError, ConflictError, UnprocessableEntityError
+│       │   ├── exceptions.py        # AppError (con cabeceras opcionales), NotFoundError, ConflictError, UnprocessableEntityError
 │       │   ├── exception_handlers.py   # errores → envoltorio común
 │       │   ├── logging/
 │       │   │   ├── logging_config.py   # formato JSON, redacción de campos sensibles
@@ -108,7 +115,9 @@ sistema_gestion_citas/
 │       │   ├── special_conditions/, specialties/, clinics/, persons/   # módulos completos (specs 03-06)
 │       │   ├── patients/, staff_members/                               # specs 07-12; usan PersonService
 │       │   ├── schedules/, availability/, appointments/, conversations/   # specs 13-21
-│       │   ├── procedures/          # solo modelo y lectura (sin spec)
+│       │   ├── procedures/          # módulo completo (spec 17-0); lo consulta appointments
+│       │   ├── dashboard/           # indicadores y gráficas de solo lectura (spec 24); ver docs/modules/dashboard.md
+│       │   ├── auth/                # JWT + RBAC centralizados (spec 23, ADR-009); ver docs/modules/auth.md
 │       │   └── <otros módulos>/models/   # solo modelos por ahora (spec 00)
 │       └── bootstrap/
 │           └── container.py         # [cascarón]
@@ -142,7 +151,7 @@ Cada módulo con endpoints declara su router; `api/routes.py` los incluye con su
 
 ```
 RequestLoggingMiddleware (request_id, duración)
-  → api_router → router del módulo → servicio → repositorio → PostgreSQL
+  → api_router → router del módulo → require_permission (JWT + RBAC, módulo auth) → servicio → repositorio → PostgreSQL
   → ApiResponse   |   AppError / validación / error inesperado → exception_handlers → ApiResponse de error
 ```
 
@@ -158,3 +167,4 @@ Las reglas completas están en la Skill 01 (`.agents/skills/backend/backend-arqu
 - [architecture-decisions.md](architecture-decisions.md)
 - [../development/conventions.md](../development/conventions.md)
 - [../modules/roles.md](../modules/roles.md)
+- [../modules/auth.md](../modules/auth.md)

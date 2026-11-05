@@ -34,10 +34,17 @@
 
 ## ADR-006: `clinic` no interviene en la disponibilidad de las citas
 
-- **Estado:** aceptada (decisión del responsable del proyecto sobre el diagrama entidad-relación).
+- **Estado:** sustituida por ADR-008 (spec 22). Se conserva como historial.
 - **Contexto:** la spec 17 exigía validar la cita contra la disponibilidad de la clínica, pero en el modelo `clinic` no se relaciona con `appointment` ni con `staff_member`.
 - **Decisión:** se modificó `specs/17-appointment.md`. La disponibilidad de una cita se calcula solo con los datos del personal (horarios semanales, overrides, excepciones y citas) en `AvailabilityService`. Los horarios semanales del personal se interpretan con `APP_TIMEZONE` (por defecto `America/Lima`) en lugar de `clinic.time_zone`.
 - **Consecuencias:** no se aplican las reglas de las specs 14 y 16 que dependían de la clínica (el horario del personal no se intersecta con el de la clínica; un override de personal no se limita a la apertura de la clínica) ni las excepciones de clínica sobre las citas. Los horarios, excepciones y overrides de clínica se administran y se pueden calcular con `clinic_intervals`, pero no condicionan citas.
+
+## ADR-008: La disponibilidad de las citas se intersecta con la apertura de la clínica
+
+- **Estado:** aceptada (spec 22); sustituye a ADR-006.
+- **Contexto:** la spec 22 exige que una cita solo se cree o reprograme si la clínica está abierta y el personal tiene disponibilidad efectiva en todo el intervalo. El modelo sigue sin relacionar `clinic` con `staff_member` ni con `appointment`.
+- **Decisión:** `AvailabilityService.effective_staff_intervals` calcula `apertura de la clínica ∩ (horario semanal del personal ∪ overrides del personal) − excepciones del personal`. La apertura de la clínica incluye sus overrides (aperturas extraordinarias) y descuenta sus excepciones. Al no existir relación con una clínica concreta, se usa la **unión de las clínicas activas** (supuesto: una sola sede o sedes equivalentes; **pendiente de confirmar**). Sin clínica activa abierta no se puede reservar.
+- **Consecuencias:** una apertura extraordinaria de la clínica no habilita a nadie por sí sola; un override individual nunca amplía la apertura. `staff_intervals` sigue devolviendo solo datos del personal (útil para consultas). Si en el futuro se relaciona al personal con una sede, bastará cambiar `open_clinic_intervals`.
 
 ## ADR-007: Fechas-hora siempre en UTC con zona horaria obligatoria en la entrada
 
@@ -77,8 +84,8 @@ El diagrama de relaciones usa en `clinic` los nombres `nombre`, `zona_horaria` y
 | `staff_member.is_active` vs `employment_status` | Ambas columnas coexisten; la API solo usa `is_active` | Relación entre ambas. |
 | Persona inexistente al registrar paciente/personal | 422 (dato inválido del cuerpo); persona inactiva o ya registrada → 409 | Confirmar los códigos. |
 | Búsqueda por documento | Coincidencia exacta tras normalizar (privacidad) | Si se requiere búsqueda parcial. |
-| Datos iniciales (roles, permisos, etc.) | No se cargan | Mecanismo controlado de datos iniciales. |
-| Autorización de los endpoints | No implementada (fuera de alcance de las specs) | Spec de autenticación/autorización. |
+| Datos iniciales (roles, permisos, etc.) | Solo el rol `admin`, el catálogo de permisos y el administrador, con `scripts/seed_security.py` (ADR-009); los demás catálogos no se cargan | Datos iniciales de los demás catálogos. |
+| Autorización de los endpoints | Implementada en la spec 23 (ADR-009) | — |
 
 ### Decisiones provisionales de las specs 09-21
 
@@ -94,10 +101,35 @@ El diagrama de relaciones usa en `clinic` los nombres `nombre`, `zona_horaria` y
 | Citas: auditoría de reprogramación | No existe infraestructura de auditoría; no se guarda | Definir. |
 | Detalles de cita: precio | Solo el precio base del procedimiento (si se envía otro: 422); sin precios negociados | Política de precios personalizados y su autorización. |
 | Detalles de cita: duración reservada | Debe ser ≥ suma de los detalles; el intervalo no se recalcula solo | Si debe recalcularse automáticamente. |
-| Procedimientos | Sin API (no hay spec); `ProcedureService` solo lee | Spec del catálogo. |
+| Procedimientos | Catálogo implementado (spec 17-0); ver decisiones abajo | — |
 | Mensajes salientes | `sender_type` ∈ `ai`, `staff`; contenido máx. 4096; no se bloquean en conversaciones cerradas | Confirmar. |
 | Webhook de mensajes entrantes | **No implementado** (contrato y firma del proveedor sin definir) | Spec de integración. |
 | `external_message_id` | Idempotencia en la aplicación por conversación; sin índice único parcial | Ámbito de unicidad según el proveedor. |
 | Asignar conversación cerrada | Rechazado (409) | Confirmar. |
 | Autenticación/autorización | No implementada; asignar o tener rol no concede acceso | Spec de seguridad. |
 
+| Procedimientos: unicidad del nombre | Sin distinguir mayúsculas ni espacios externos, solo en la aplicación (el modelo original no define `UNIQUE` en `procedure.name`); carrera posible en altas simultáneas | Confirmar si se añade restricción única (cambio de esquema). |
+| Procedimientos: normalización de `code` | Espacios externos y mayúsculas (como `patient_number`) | Confirmar la política. |
+| Procedimientos: códigos HTTP de la jerarquía | Padre inexistente o sí mismo → 422; ciclo o padre desactivado → 409 | Confirmar los códigos. |
+| Procedimientos: `base_price` de cero | Permitido (la spec exige ≥ 0) | Confirmar si se admiten procedimientos gratuitos. |
+
+## ADR-009: Autenticación JWT y autorización RBAC centralizadas en el módulo `auth`
+
+- **Estado:** aceptada (spec 23).
+- **Contexto:** hasta ahora ningún endpoint estaba protegido. El modelo ya tenía `person.password_hash` y la cadena `staff_member → staff_role → role → role_permission → permission`.
+- **Decisión:** un único módulo `auth` implementa JWT (PyJWT, HMAC con algoritmo fijo por configuración), contraseñas Argon2id y RBAC. Los demás módulos solo usan `require_permission(...)` / `get_current_user`. Los permisos se leen de la base de datos en cada solicitud (sin caché) para que los cambios apliquen de inmediato. Se exigen como *scopes* de seguridad de FastAPI, por lo que OpenAPI declara el permiso de cada operación. No existe bypass para el rol `admin`: tiene todos los permisos activos mediante `role_permission`. El catálogo de permisos vive en código y se carga con `scripts/seed_security.py` (carga controlada, no al arrancar).
+- **Consecuencias:** nueva dependencia de `PyJWT` y `argon2-cffi`; `JWT_SECRET_KEY` es obligatoria. Cada solicitud protegida hace dos consultas adicionales. El logout no revoca tokens (limitación documentada en [auth.md](../modules/auth.md)). `PATCH .../status` se trata como `<entidad>.update`.
+
+## ADR-009: Autenticación JWT y autorización RBAC centralizadas en el módulo `auth`
+
+- **Estado:** aceptada (spec 23).
+- **Contexto:** hasta ahora ningún endpoint estaba protegido. El modelo ya tenía `person.password_hash` y la cadena `staff_member → staff_role → role → role_permission → permission`.
+- **Decisión:** un único módulo `auth` implementa JWT (PyJWT, HMAC con algoritmo fijo por configuración), contraseñas Argon2id y RBAC. Los demás módulos solo usan `require_permission(...)` / `get_current_user`. Los permisos se leen de la base de datos en cada solicitud (sin caché) para que los cambios apliquen de inmediato. Se exigen como *scopes* de seguridad de FastAPI, por lo que OpenAPI declara el permiso de cada operación. No existe bypass para el rol `admin`: tiene todos los permisos activos mediante `role_permission`. El catálogo de permisos vive en código y se carga con `scripts/seed_security.py` (carga controlada, no al arrancar).
+- **Consecuencias:** nueva dependencia de `PyJWT` y `argon2-cffi`; `JWT_SECRET_KEY` es obligatoria. Cada solicitud protegida hace dos consultas adicionales. El logout no revoca tokens (limitación documentada en [auth.md](../modules/auth.md)). `PATCH .../status` se trata como `<entidad>.update`.
+
+## ADR-010: Dashboard de solo lectura con agregaciones en PostgreSQL y zona horaria de la clínica
+
+- **Estado:** aceptada (spec 24).
+- **Contexto:** el dashboard necesita conteos y series de `patient` y `appointment` por periodo. `clinic` no se relaciona con pacientes ni citas, así que no hay una clínica "dueña" de cada dato.
+- **Decisión:** módulo `dashboard` de solo lectura con un único endpoint `GET /dashboard` (permiso `dashboard.read`) que devuelve tarjetas y gráficos juntos (7 consultas agregadas como máximo, sin JOIN). La zona horaria es la de la **primera clínica activa** (por `id`); sin clínica activa se usa `APP_TIMEZONE`. Los cortes de día/semana/mes se calculan en la base con `date_trunc(... AT TIME ZONE ...)`. Se añadieron los índices `ix_appointment_starts_at_status` e `ix_patient_registered_at` (migración 0004) porque los índices existentes de `appointment` empiezan por `staff_member_id` o `patient_id` y `patient.registered_at` no tenía ninguno.
+- **Consecuencias:** en las pruebas (SQLite) la función `local_bucket` se emula con una función Python registrada en la conexión; PostgreSQL usa SQL nativo. Si en el futuro se asocia personal o pacientes a una sede, habrá que filtrar por sede y usar su zona horaria. Ver [dashboard.md](../modules/dashboard.md).
