@@ -15,15 +15,28 @@ Para un dueño (personal o clínica) y una ventana de tiempo:
 
 Una cita cabe solo si **toda** su duración queda dentro de un único intervalo libre.
 
-## Zonas horarias y la clínica (ADR-006)
+## Disponibilidad efectiva para citas (spec 22, ADR-008)
+
+```
+efectiva = apertura_clínica ∩ (semanal_personal ∪ overrides_personal) − excepciones_personal
+apertura_clínica = (semanal_clínica ∪ overrides_clínica) − excepciones_clínica   (unión de clínicas activas)
+```
+
+- Los turnos son intervalos independientes: el almuerzo o el cierre no cuentan como tiempo disponible.
+- Un override de clínica (apertura extraordinaria) **no habilita a nadie**: el personal necesita horario habitual o override individual compatible.
+- Un override individual nunca amplía la apertura de la clínica; el horario individual nunca habilita una clínica cerrada.
+- Las excepciones (de clínica o del personal, coincidencia parcial o total) siempre bloquean; una excepción individual solo afecta a su dueño.
+- La cita debe caber **completa** en un único intervalo continuo (`interval_fits`).
+- Sin clínicas activas no hay disponibilidad. `clinic` no se relaciona con `staff_member`, por lo que se usa la unión de las clínicas activas (**pendiente de confirmar** si habrá sedes por personal).
+
+## Zonas horarias
 
 - Personal: `APP_TIMEZONE` (por defecto `America/Lima`).
-- Clínica: su propia `clinic.time_zone` (`clinic_intervals`).
-- **`clinic` no se relaciona con `staff_member` ni con `appointment`** en el modelo, por lo que no se intersecta la disponibilidad del personal con la de la clínica ni se aplican excepciones de clínica a las citas. Los datos de la clínica se administran y pueden consultarse con `clinic_intervals`, pero no condicionan las citas.
+- Clínica: su propia `clinic.time_zone`.
 
 ## API pública
 
-`staff_intervals`, `clinic_intervals`, `is_within_staff_schedule`, `has_conflicting_appointment`. No expone endpoints HTTP.
+`staff_intervals` (solo datos del personal), `clinic_intervals`, `open_clinic_intervals`, `effective_staff_intervals`, `is_within_staff_schedule` (usa la disponibilidad efectiva), `has_conflicting_appointment` (respeta `BLOCKING_STATUSES`, detecta cualquier solapamiento y excluye la cita en reprogramación). No expone endpoints HTTP.
 
 ## Pruebas
 

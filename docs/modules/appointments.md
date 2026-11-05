@@ -26,11 +26,11 @@ Listados: `status`, `starts_from`/`starts_to` (con zona horaria), `patient_id`, 
 
 ## Validaciones de una cita nueva
 
-Paciente y personal deben existir (422); paciente, su persona, el personal, su persona activas y `employment_status = active` (409); `ends_at > starts_at` y zona horaria obligatoria (422); intervalo dentro de la disponibilidad **del personal** (409); sin solapamiento con citas `pending` o `confirmed` del mismo personal (409). El cliente no envía `id`, estado ni marcas de tiempo. Estado inicial: `pending`.
+Paciente y personal deben existir (422); paciente, su persona, el personal, su persona activas y `employment_status = active` (409); `ends_at > starts_at` y zona horaria obligatoria (422); intervalo completo dentro de la disponibilidad **efectiva** (clínica abierta ∩ horario/override del personal − excepciones; 409, ver [availability.md](availability.md)); sin solapamiento con citas `pending` o `confirmed` del mismo personal (409). El cliente no envía `id`, estado ni marcas de tiempo. Estado inicial: `pending`.
 
 ## Concurrencia
 
-Crear o reprogramar toma primero un bloqueo sobre la fila del `staff_member` (`SELECT ... FOR UPDATE`) y luego comprueba disponibilidad y solapamiento dentro de la misma transacción; la segunda reserva simultánea espera y ve la primera. **Solo está probado con SQLite** (hilos con `BEGIN IMMEDIATE`); el bloqueo de PostgreSQL no se ha probado. Como refuerzo recomendado (no aplicado) se puede añadir una restricción de exclusión `EXCLUDE USING gist` sobre `(staff_member_id, tstzrange(starts_at, ends_at))` para estados bloqueantes (requiere `btree_gist`).
+Crear o reprogramar toma primero un bloqueo sobre la fila del `staff_member` (`SELECT ... FOR UPDATE`) y luego comprueba disponibilidad y solapamiento dentro de la misma transacción; la segunda reserva simultánea espera y ve la primera. Si cambia el personal se bloquean el anterior y el nuevo en orden ascendente de ID. Si solo cambia `reason` no se recalcula la disponibilidad. Una transición que vuelva a ocupar agenda (hoy no existe ninguna) aplicaría el mismo bloqueo y validación. Los detalles (`appointment_detail`) bloquean la fila de la cita (`get_locked`) antes de sumar duraciones en `create`, `update` y `remove`. **Solo está probado con SQLite** (hilos con `BEGIN IMMEDIATE`); el bloqueo de PostgreSQL no se ha probado. Como refuerzo recomendado (no aplicado) se puede añadir una restricción de exclusión `EXCLUDE USING gist` sobre `(staff_member_id, tstzrange(starts_at, ends_at))` para estados bloqueantes (requiere `btree_gist`).
 
 ## Estados
 
@@ -54,11 +54,11 @@ Crear o reprogramar toma primero un bloqueo sobre la fila del `staff_member` (`S
 - Procedimiento inexistente: 422; inactivo: 409. Importes con `Decimal`, no negativos, máx. 2 decimales.
 - La suma de las duraciones de los detalles no puede superar la duración reservada (409). El intervalo de la cita **no** se recalcula automáticamente (decisión pendiente).
 - En citas `completed` o `cancelled` los detalles solo se consultan (409 al modificar o borrar).
-- Los procedimientos aún no tienen API (no hay spec): se leen con `ProcedureService`.
+- El catálogo de procedimientos se administra en el módulo `procedures` (ver [procedures.md](procedures.md)); aquí se lee con `ProcedureService`.
 
-## Disponibilidad y la clínica (ADR-006)
+## Disponibilidad y la clínica (spec 22, ADR-008)
 
-La spec 17 original exigía validar contra la clínica; como `clinic` no se relaciona con citas ni con personal, **se modificó la spec** y la disponibilidad se calcula solo con los datos del personal (ver [availability.md](availability.md)). Las specs 14 y 16 también mencionan la clínica (intersección con su horario, límite de overrides de personal): esas reglas no se aplican por la misma razón.
+La disponibilidad se delega en `AvailabilityService` (no se duplica aquí) e incluye la apertura de la clínica, que sustituye al criterio de ADR-006. Como `clinic` no se relaciona con el personal, se usa la unión de las clínicas activas; sin ninguna clínica abierta en el intervalo, la cita se rechaza. Las pruebas de horarios están en `test_appointments_api.py` y `test_availability.py`.
 
 ## Errores
 
