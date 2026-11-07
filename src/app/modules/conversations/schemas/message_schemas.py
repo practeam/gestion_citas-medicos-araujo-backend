@@ -17,13 +17,14 @@ DeliveryStatus = Literal["received", "queued", "sent", "delivered", "read", "fai
 
 
 class OutboundMessageCreateRequest(BaseModel):
-    """Mensaje saliente interno. La dirección (`outbound`), el estado (`queued`) y el tipo (`text`)
-    los fija el backend; no se acepta `person` como remitente (los entrantes llegan por webhook)."""
+    """Mensaje de texto saliente. La dirección (`outbound`), el estado y el tipo (`text`) los fija el
+    backend; no se acepta `person` como remitente (los entrantes llegan por webhook). Sin IA en esta
+    fase, el remitente es siempre el personal: `sender_type` se admite solo por compatibilidad."""
 
     model_config = ConfigDict(extra="forbid")
 
     content: MessageText
-    sender_type: OutboundSender
+    sender_type: OutboundSender = "staff"
 
 
 class DeliveryStatusRequest(BaseModel):
@@ -33,6 +34,19 @@ class DeliveryStatusRequest(BaseModel):
 
     delivery_status: DeliveryUpdate
     occurred_at: UTCDatetime | None = None
+
+
+class MessageMediaResponse(BaseModel):
+    """Metadatos del adjunto. El archivo se obtiene en `GET .../messages/{message_id}/media`;
+    nunca se expone la clave interna de almacenamiento."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    mime_type: str
+    file_name: str | None
+    file_size_bytes: int | None
+    is_stored: bool
 
 
 class MessageResponse(BaseModel):
@@ -47,5 +61,6 @@ class MessageResponse(BaseModel):
     sent_at: datetime | None
     delivery_status: str
     external_message_id: str | None
+    media: MessageMediaResponse | None = None
     created_at: datetime
     updated_at: datetime

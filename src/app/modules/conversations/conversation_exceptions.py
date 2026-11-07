@@ -35,3 +35,11 @@ class AssignmentAlreadyEndedError(ConflictError):
 
 class AssignmentConcurrencyError(ConflictError):
     default_message = "La conversación acaba de ser asignada por otra solicitud; reintente"
+
+
+class ConversationContactRequiredError(UnprocessableEntityError):
+    default_message = "No se puede identificar al contacto de la conversación (sin identificador del canal ni teléfono)"
+
+
+class ConversationAlreadyOpenError(ConflictError):
+    default_message = "Ya existe una conversación abierta con este contacto en el canal"

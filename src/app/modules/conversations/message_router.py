@@ -7,16 +7,16 @@ from app.modules.conversations.schemas.message_schemas import (
     DeliveryStatusRequest,
     Direction,
     MessageResponse,
-    OutboundMessageCreateRequest,
     SenderType,
 )
 from app.modules.conversations.services.message_service import MessageService
+from app.shared.pagination.cursor import CursorPage, CursorParams
 from app.shared.pagination.page import PageParams, PageResult, SortOrder
 from app.shared.schemas.api_response import ApiResponse, error_responses, success_response
 
 # Rutas completas según la spec 20; se incluye sin prefijo en `api/routes.py`.
-# El webhook de entrada (`POST /webhooks/{provider}/messages`) no está implementado: depende del
-# contrato y la firma del proveedor, que aún no están definidos.
+# El envío (`POST /conversations/{id}/messages...`) y el webhook de entrada pertenecen al módulo
+# `whatsapp`, que es quien conoce el contrato del proveedor.
 router = APIRouter()
 
 ConversationId = Path(gt=0, description="Identificador de la conversación")
@@ -53,6 +53,29 @@ def list_messages(
 
 
 @router.get(
+    "/conversations/{conversation_id}/history",
+    dependencies=[require_permission("message.read")],
+    response_model=ApiResponse[CursorPage[MessageResponse]],
+    summary="Historial de mensajes paginado por cursor (últimas 24 horas y hacia atrás)",
+    description=(
+        "Sin `cursor` devuelve los mensajes de las últimas 24 horas; con `next_cursor` se retrocede a "
+        "mensajes más antiguos. Cada página viene en orden cronológico (del más antiguo al más reciente)."
+    ),
+    responses=error_responses(401, 403, 404, 422, 500),
+)
+def get_history(
+    conversation_id: int = ConversationId,
+    paging: CursorParams = Depends(),
+    service: MessageService = Depends(get_message_service),
+):
+    items, next_cursor, has_more = service.history(conversation_id, paging.limit, paging.cursor)
+    page = CursorPage[MessageResponse](
+        items=[MessageResponse.model_validate(m) for m in items], next_cursor=next_cursor, has_more=has_more
+    )
+    return success_response(page, "Historial obtenido correctamente")
+
+
+@router.get(
     BASE + "/{message_id}",
     dependencies=[require_permission("message.read")],
     response_model=ApiResponse[MessageResponse],
@@ -68,23 +91,6 @@ def get_message(
         MessageResponse.model_validate(service.get(conversation_id, message_id)),
         "Mensaje obtenido correctamente",
     )
-
-
-@router.post(
-    BASE,
-    dependencies=[require_permission("message.send")],
-    response_model=ApiResponse[MessageResponse],
-    status_code=201,
-    summary="Crear un mensaje saliente interno (queda en cola)",
-    responses=error_responses(401, 403, 404, 422, 500),
-)
-def create_outbound_message(
-    body: OutboundMessageCreateRequest,
-    conversation_id: int = ConversationId,
-    service: MessageService = Depends(get_message_service),
-):
-    message = service.create_outbound(conversation_id, body.content, body.sender_type)
-    return success_response(MessageResponse.model_validate(message), "Mensaje creado correctamente", 201)
 
 
 @router.patch(

@@ -2,15 +2,19 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query
 
-from app.modules.auth.auth_dependencies import require_permission
+from app.modules.auth.auth_dependencies import get_current_user, require_permission
+from app.modules.auth.services.auth_service import AuthenticatedUser
 from app.modules.conversations.conversation_constants import Channel, ConversationStatus
 from app.modules.conversations.conversation_dependencies import get_conversation_service
 from app.modules.conversations.schemas.conversation_schemas import (
     ConversationCreateRequest,
     ConversationResponse,
     ConversationStatusRequest,
+    InboxItem,
+    InboxLastMessage,
 )
-from app.modules.conversations.services.conversation_service import ConversationService
+from app.modules.conversations.services.conversation_service import ConversationService, InboxEntry
+from app.shared.pagination.cursor import CursorPage, CursorParams
 from app.shared.pagination.page import PageParams, PageResult, SortOrder
 from app.shared.schemas.api_response import ApiResponse, error_responses, success_response
 from app.shared.schemas.temporal import UTCDatetime
@@ -81,6 +85,73 @@ def list_conversations(
 ):
     items, total = service.list(person_id=person_id, **filters.kwargs)
     return success_response(_page(items, total, filters), "Conversaciones obtenidas correctamente")
+
+
+def _inbox_item(entry: InboxEntry) -> InboxItem:
+    conversation, person = entry.conversation, entry.person
+    expires_at = ConversationService.reply_window_expires_at(conversation)
+    return InboxItem(
+        id=conversation.id,
+        person_id=conversation.person_id,
+        channel=conversation.channel,
+        status=conversation.status,
+        contact_name=" ".join(part for part in (person.first_name, person.last_name) if part),
+        contact_phone=person.phone,
+        external_contact_id=conversation.external_contact_id,
+        assigned_staff_member_id=entry.assigned_staff_member_id,
+        last_message_at=conversation.last_message_at,
+        last_inbound_at=conversation.last_inbound_at,
+        reply_window_open=expires_at is not None,
+        reply_window_expires_at=expires_at,
+        last_message=(
+            InboxLastMessage(
+                id=entry.last_message.id,
+                direction=entry.last_message.direction,
+                message_type=entry.last_message.message_type,
+                content=entry.last_message.content[:140],
+                delivery_status=entry.last_message.delivery_status,
+                created_at=entry.last_message.created_at,
+            )
+            if entry.last_message is not None
+            else None
+        ),
+    )
+
+
+# Debe declararse antes de `/conversations/{conversation_id}` para que "inbox" no se interprete como un id.
+@router.get(
+    "/conversations/inbox",
+    dependencies=[require_permission("conversation.read")],
+    response_model=ApiResponse[CursorPage[InboxItem]],
+    summary="Bandeja de atención: conversaciones por actividad reciente (cursor)",
+    description=(
+        "Sin `cursor` devuelve las conversaciones con actividad en las últimas 24 horas, de la más reciente "
+        "a la más antigua. Para retroceder en el historial se envía `next_cursor` como `cursor`."
+    ),
+    responses=error_responses(401, 403, 422, 500),
+)
+def get_inbox(
+    paging: CursorParams = Depends(),
+    status: ConversationStatus | None = Query(default=None),
+    channel: Channel | None = Query(default=None),
+    assignment: Literal["all", "unassigned", "mine"] = Query(
+        default="all", description="`unassigned` sin responsable; `mine` asignadas al usuario autenticado"
+    ),
+    user: AuthenticatedUser = Depends(get_current_user),
+    service: ConversationService = Depends(get_conversation_service),
+):
+    entries, next_cursor, has_more = service.inbox(
+        status=status,
+        channel=channel,
+        assigned_staff_member_id=user.staff_member_id if assignment == "mine" else None,
+        unassigned=assignment == "unassigned",
+        limit=paging.limit,
+        cursor=paging.cursor,
+    )
+    page = CursorPage[InboxItem](
+        items=[_inbox_item(entry) for entry in entries], next_cursor=next_cursor, has_more=has_more
+    )
+    return success_response(page, "Bandeja obtenida correctamente")
 
 
 @router.get(
