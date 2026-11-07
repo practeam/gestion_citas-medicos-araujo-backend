@@ -32,9 +32,33 @@ class Settings(BaseSettings):
     admin_email: str = "admin@amin.com"
     admin_password: str = "admin123"
 
+    # WhatsApp Business Cloud API (módulo `whatsapp`). Un único número compartido por la clínica.
+    # Vacío = integración sin configurar: el webhook y el envío responden 503, el resto de la API funciona.
+    whatsapp_access_token: str = ""
+    whatsapp_phone_number_id: str = ""
+    whatsapp_business_account_id: str = ""
+    whatsapp_app_secret: str = ""
+    whatsapp_verify_token: str = ""
+    whatsapp_api_version: str = ""
+
+    # Cloudflare R2 (compatible con S3). Bucket privado: los archivos solo se sirven a través del backend.
+    r2_account_id: str = ""
+    r2_access_key_id: str = ""
+    r2_secret_access_key: str = ""
+    r2_bucket_name: str = ""
+    r2_region: str = "auto"
+    r2_endpoint_url: str = ""
+
     @property
     def cors_origins(self) -> list[str]:
         return [origin.strip() for origin in self.cors_allowed_origins.split(",") if origin.strip()]
+
+    @property
+    def r2_endpoint(self) -> str:
+        """`R2_ENDPOINT_URL` o, si falta, el formato oficial `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`."""
+        if self.r2_endpoint_url:
+            return self.r2_endpoint_url
+        return f"https://{self.r2_account_id}.r2.cloudflarestorage.com" if self.r2_account_id else ""
 
 
 @lru_cache
