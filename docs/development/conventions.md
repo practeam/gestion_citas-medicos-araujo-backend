@@ -6,6 +6,8 @@
 - Configuración solo mediante `core/config.py`; los valores van en `.env` (no versionado) y sus nombres en `.env.example`.
 - No incluir secretos reales en código, logs ni documentación.
 - Todo endpoint nuevo exige `dependencies=[require_permission("<entidad>.<acción>")]` (módulo `auth`, [auth.md](../modules/auth.md)); el permiso se añade a `auth_permission_catalog.py` y se carga con `scripts/seed_security.py`. `test_endpoint_protection.py` falla si falta.
+- Excepción al punto anterior: el webhook de Meta (`/webhooks/whatsapp`) es público y se autentica con firma; está listado de forma explícita en `test_endpoint_protection.py`. No añadir otros endpoints públicos sin documentarlo.
+- Integraciones externas (Meta, R2): credenciales solo en `.env`, nunca en logs; las pruebas usan dobles (`tests/integration/fakes.py`) y no envían mensajes reales.
 - Estructura y dependencias: Skill 01. Contrato HTTP: Skill 02. Logging y errores: Skill 03. Documentación: Skill 04 (`.agents/skills/backend/`).
 - Cualquier cambio en la estructura actualiza el árbol de [backend-architecture.md](../architecture/backend-architecture.md) en la misma tarea.
 

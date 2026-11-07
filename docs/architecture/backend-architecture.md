@@ -30,6 +30,7 @@ Los elementos marcados **[cascarón]** existen pero están vacíos: reservan la 
 sistema_gestion_citas/
 ├── CLAUDE.md
 ├── .agents/skills/backend/          # skills del proyecto
+├── .agents/skills/cloudflare/       # skill oficial de Cloudflare (referencias de R2), solo este proyecto
 ├── specs/                           # especificaciones
 ├── pyproject.toml
 ├── alembic.ini
@@ -57,8 +58,11 @@ sistema_gestion_citas/
 │   │   ├── availability.md
 │   │   ├── dashboard.md
 │   │   ├── appointments.md
-│   │   └── conversations.md
-│   ├── integrations/                # [cascarón]
+│   │   ├── conversations.md
+│   │   └── whatsapp.md
+│   ├── integrations/
+│   │   ├── whatsapp-cloud-api.md    # spec 25
+│   │   └── cloudflare-r2.md         # spec 25
 │   └── development/
 │       └── conventions.md
 ├── alembic/
@@ -67,7 +71,8 @@ sistema_gestion_citas/
 │       ├── 0001_initial_schema.py   # las 22 entidades (spec 00)
 │       ├── 0002_extend_entities_for_specs_03_08.py   # ADR-005
 │       ├── 0003_conversation_assignment_active_unique.py   # spec 21
-│       └── 0004_dashboard_indexes.py   # spec 24
+│       ├── 0004_dashboard_indexes.py   # spec 24
+│       └── 0005_whatsapp_messaging.py  # spec 25/26 (incremental e idempotente)
 ├── scripts/
 │   ├── seed_security.py             # bootstrap de seguridad (rol admin, permisos, administrador)
 │   ├── export_permission_matrix.py  # matriz endpoint → permiso desde OpenAPI
@@ -99,7 +104,10 @@ sistema_gestion_citas/
 │       │   │   ├── contact.py       # PhoneNumber, EmailAddress
 │       │   │   └── temporal.py      # UTCDatetime (zona horaria obligatoria, UTC)
 │       │   ├── pagination/
-│       │   │   └── page.py          # PageParams, PageResult, SortOrder
+│       │   │   ├── page.py          # PageParams, PageResult, SortOrder
+│       │   │   └── cursor.py        # paginación por cursor (keyset): CursorParams, CursorPage, build_cursor_page
+│       │   ├── storage/
+│       │   │   └── r2_storage.py    # Cloudflare R2 (S3): subir, leer, borrar, existencia, URL firmada
 │       │   ├── datetime/            # [cascarón]
 │       │   └── utils/               # [cascarón]
 │       ├── modules/                 # ver module-responsibilities.md
@@ -116,6 +124,7 @@ sistema_gestion_citas/
 │       │   ├── patients/, staff_members/                               # specs 07-12; usan PersonService
 │       │   ├── schedules/, availability/, appointments/, conversations/   # specs 13-21
 │       │   ├── procedures/          # módulo completo (spec 17-0); lo consulta appointments
+│       │   ├── whatsapp/            # webhook de Meta, envío y multimedia (spec 25); ver docs/modules/whatsapp.md
 │       │   ├── dashboard/           # indicadores y gráficas de solo lectura (spec 24); ver docs/modules/dashboard.md
 │       │   ├── auth/                # JWT + RBAC centralizados (spec 23, ADR-009); ver docs/modules/auth.md
 │       │   └── <otros módulos>/models/   # solo modelos por ahora (spec 00)

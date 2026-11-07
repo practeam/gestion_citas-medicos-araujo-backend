@@ -19,7 +19,8 @@ Cada módulo agrupa las entidades del modelo de datos que comparten un dominio f
 | `schedules` | `clinic_schedule`, `staff_schedule`, `schedule_exception`, `schedule_override` | Completo (specs 13 a 16) | 13-16 |
 | `dashboard` | — (lee `patient` y `appointment`) | Completo (spec 24): indicadores y gráficas | 24 |
 | `auth` | — (usa `person`, `staff_member`, `staff_role`, `role`, `role_permission`, `permission`) | Completo (spec 23): login, JWT, RBAC, bootstrap | 23 |
-| `conversations` | `conversation`, `message`, `conversation_assignment` | Completo (specs 19 a 21; sin webhook) | 19-21 |
+| `conversations` | `conversation`, `message`, `message_media`, `conversation_assignment` | Completo (specs 19 a 21, 26): conversaciones, bandeja, historial por cursor, mensajes y adjuntos | 19-21, 25, 26 |
+| `whatsapp` | — (usa `conversation`, `message`, `message_media`, `person` mediante sus servicios) | Completo (spec 25): webhook de Meta, envío y archivos en R2 | 25 |
 
 
 ## Límites y dependencias
@@ -29,6 +30,8 @@ Cada módulo agrupa las entidades del modelo de datos que comparten un dominio f
 - `auth` es el único propietario de JWT, contraseñas y autorización. Los demás módulos dependen solo de `auth.auth_dependencies` (`require_permission`, `get_current_user`). `auth` lee la cadena de RBAC con su propio repositorio de solo lectura (excepción documentada a «no leer modelos de otro módulo») y usa los servicios públicos de `roles`, `permissions`, `persons` y `staff_members` solo en el bootstrap.
 - `dashboard` solo lee: agrega `patient` y `appointment` con su propio repositorio (excepción documentada, igual que `availability`), usa `ClinicService` para la zona horaria y las constantes de estado de `appointments`. No escribe datos ni duplica reglas de otros módulos.
 - Cuando un módulo necesite datos de otro, debe hacerlo mediante el servicio público del módulo propietario, no mediante su repositorio. Excepción documentada: `patients` y `staff_members` usan `PersonService` y, para listar por nombre, el helper de consulta `apply_name_search` de `persons` (hacen un `JOIN` de solo lectura con `person`).
+
+- `whatsapp` es un adaptador: depende de `conversations` y `persons` (servicios públicos) y de `shared/storage`; `conversations` no lo conoce. Solo habla con Meta a través de `clients/whatsapp_client.py`. Excepción documentada: `conversations` hace un `JOIN` de solo lectura con `person` para la bandeja y, para resolver el contacto del webhook, usa `PersonService` (`find_by_phone`, `create`).
 
 Ver el detalle de cada módulo implementado en `docs/modules/`.
 

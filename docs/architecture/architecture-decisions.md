@@ -103,8 +103,8 @@ El diagrama de relaciones usa en `clinic` los nombres `nombre`, `zona_horaria` y
 | Detalles de cita: duración reservada | Debe ser ≥ suma de los detalles; el intervalo no se recalcula solo | Si debe recalcularse automáticamente. |
 | Procedimientos | Catálogo implementado (spec 17-0); ver decisiones abajo | — |
 | Mensajes salientes | `sender_type` ∈ `ai`, `staff`; contenido máx. 4096; no se bloquean en conversaciones cerradas | Confirmar. |
-| Webhook de mensajes entrantes | **No implementado** (contrato y firma del proveedor sin definir) | Spec de integración. |
-| `external_message_id` | Idempotencia en la aplicación por conversación; sin índice único parcial | Ámbito de unicidad según el proveedor. |
+| Webhook de mensajes entrantes | Implementado en el módulo `whatsapp` (spec 25, ADR-011) | — |
+| `external_message_id` | Único **globalmente** con índice único parcial (el `wamid` de Meta lo es); idempotencia además en la aplicación (spec 25, ADR-011) | — |
 | Asignar conversación cerrada | Rechazado (409) | Confirmar. |
 | Autenticación/autorización | No implementada; asignar o tener rol no concede acceso | Spec de seguridad. |
 
@@ -133,3 +133,16 @@ El diagrama de relaciones usa en `clinic` los nombres `nombre`, `zona_horaria` y
 - **Contexto:** el dashboard necesita conteos y series de `patient` y `appointment` por periodo. `clinic` no se relaciona con pacientes ni citas, así que no hay una clínica "dueña" de cada dato.
 - **Decisión:** módulo `dashboard` de solo lectura con un único endpoint `GET /dashboard` (permiso `dashboard.read`) que devuelve tarjetas y gráficos juntos (7 consultas agregadas como máximo, sin JOIN). La zona horaria es la de la **primera clínica activa** (por `id`); sin clínica activa se usa `APP_TIMEZONE`. Los cortes de día/semana/mes se calculan en la base con `date_trunc(... AT TIME ZONE ...)`. Se añadieron los índices `ix_appointment_starts_at_status` e `ix_patient_registered_at` (migración 0004) porque los índices existentes de `appointment` empiezan por `staff_member_id` o `patient_id` y `patient.registered_at` no tenía ninguno.
 - **Consecuencias:** en las pruebas (SQLite) la función `local_bucket` se emula con una función Python registrada en la conexión; PostgreSQL usa SQL nativo. Si en el futuro se asocia personal o pacientes a una sede, habrá que filtrar por sede y usar su zona horaria. Ver [dashboard.md](../modules/dashboard.md).
+
+## ADR-011: Mensajería de WhatsApp como módulo adaptador, R2 para los archivos y paginación por cursor
+
+- **Estado:** aceptada (spec 25).
+- **Contexto:** hay que recibir y enviar mensajes de WhatsApp Business Cloud API para un único número, guardar adjuntos sin llenar PostgreSQL y consultar historiales que crecerán.
+- **Decisión:**
+  - Módulo `whatsapp` sin tablas, que solo adapta el contrato de Meta y delega la persistencia en `conversations`. No se crean `whatsapp_account`, tabla de historial de estados ni tabla de eventos de webhook: las credenciales van en variables de entorno, el estado vigente en `message.delivery_status` y la idempotencia en un índice único parcial de `message.external_message_id`.
+  - Cambios de esquema limitados a mensajería (migración 0005, idempotente): `conversation.external_contact_id` (el contacto se reconoce por `wa_id` o BSUID, no por `person.phone`), `conversation.last_message_at` y `last_inbound_at` (ordenar la bandeja y aplicar la ventana de 24 h sin agregar `message`), tabla `message_media` y los índices de cursor y unicidad. El contacto no se asume paciente: si no se reconoce, se crea una `person` mínima.
+  - Los binarios van a Cloudflare R2 (bucket privado) mediante `shared/storage` (boto3, API S3); en PostgreSQL solo `storage_key`. Los archivos se sirven a través del backend; la clave usa un nombre aleatorio, no el del usuario.
+  - Historial y bandeja con **paginación por cursor** (keyset) sobre `(created_at, id)` y `(last_message_at, id)`, con índices a medida; sin cursor se muestran las últimas 24 h y el cliente retrocede con `next_cursor`. El listado por páginas existente se conserva.
+  - El webhook es público y se autentica con el verify token y la firma HMAC del cuerpo crudo; es la única excepción al JWT (además del login) y al envoltorio JSON (la verificación devuelve el `hub.challenge` en texto plano).
+  - Reintentos: un envío no es idempotente, así que solo se repite si la solicitud no llegó a Meta o fue rechazada por límite de tasa; las operaciones de archivos sí se reintentan. Un fallo en un evento del webhook responde 500 para que Meta reintente el lote, que es idempotente.
+- **Consecuencias:** nuevas dependencias (`boto3`, `httpx` pasa de desarrollo a producción, `python-multipart`); el `POST /conversations/{id}/messages` pasa de «encolar» a **enviar** (exige ventana de 24 h y destinatario); una persona con teléfono no puede tener dos conversaciones abiertas por WhatsApp; el adjunto entrante se descarga dentro de la solicitud del webhook (volumen bajo; si crece, moverlo a una cola); un estado que llegue antes de guardarse el `wamid` se descarta. Detalle: [whatsapp-cloud-api.md](../integrations/whatsapp-cloud-api.md), [cloudflare-r2.md](../integrations/cloudflare-r2.md).
