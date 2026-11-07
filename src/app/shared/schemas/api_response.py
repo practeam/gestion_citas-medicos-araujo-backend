@@ -12,6 +12,8 @@ ERROR_DESCRIPTIONS = {
     409: "Conflicto con el estado actual del recurso",
     422: "Los datos enviados no son válidos",
     500: "Error interno",
+    502: "Error al comunicarse con un proveedor externo (WhatsApp o almacenamiento)",
+    503: "La integración externa requerida no está configurada",
 }
 
 
