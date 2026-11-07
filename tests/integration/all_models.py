@@ -8,6 +8,7 @@ MODEL_MODULES = [
     "clinics.models.clinic_model",
     "conversations.models.conversation_assignment_model",
     "conversations.models.conversation_model",
+    "conversations.models.message_media_model",
     "conversations.models.message_model",
     "patients.models.patient_model",
     "patients.models.patient_special_condition_model",

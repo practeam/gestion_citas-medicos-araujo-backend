@@ -43,6 +43,7 @@ EXPECTED_TABLES = {
     "procedure", "appointment", "appointment_detail", "clinic_schedule", "staff_schedule",
     "schedule_exception", "schedule_override", "conversation", "message",
     "conversation_assignment",
+    "message_media",  # spec 25/26: adjuntos de WhatsApp (migración 0005)
 }  # fmt: skip
 
 
@@ -75,7 +76,7 @@ def run(db: Session, sql: str, **params):
     db.flush()
 
 
-def test_all_22_entities_exist():
+def test_all_expected_entities_exist():
     assert set(Base.metadata.tables) == EXPECTED_TABLES
 
 

@@ -10,6 +10,7 @@ from tests.integration.helpers import (
     make_conversation,
     make_staff,
     ok,
+    queue_message,
     set_employment_status,
 )
 
@@ -79,7 +80,7 @@ def test_repeating_the_same_assignment_is_idempotent(client, session_factory):
 
 def test_transfer_preserves_history_and_messages(client):
     conversation_id, first, second = make_conversation(client), make_staff(client), make_staff(client)
-    client.post(f"{CONVERSATIONS}/{conversation_id}/messages", json={"content": "Hola", "sender_type": "ai"})
+    queue_message(client, conversation_id, "Hola", "ai")
     a = ok(assign(client, conversation_id, first), 201)
     b = ok(assign(client, conversation_id, second), 201)
     items = history(client, conversation_id)
@@ -135,7 +136,7 @@ def test_concurrent_assignments_leave_a_single_active_one(client, monkeypatch):
 
 def test_ending_an_assignment_keeps_the_conversation_open_and_the_messages(client):
     conversation_id, staff_id = make_conversation(client), make_staff(client)
-    client.post(f"{CONVERSATIONS}/{conversation_id}/messages", json={"content": "Hola", "sender_type": "staff"})
+    queue_message(client, conversation_id, "Hola", "staff")
     assignment = ok(assign(client, conversation_id, staff_id), 201)
     ended = ok(client.patch(f"/api/v1/conversation-assignments/{assignment['id']}/end"))
     assert ended["ended_at"] is not None and when(ended["ended_at"]) >= when(ended["assigned_at"])

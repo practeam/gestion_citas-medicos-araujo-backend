@@ -145,3 +145,22 @@ def make_procedure(
 def make_conversation(client, person_id: int | None = None, channel: str = "whatsapp") -> int:
     person_id = person_id or make_person(client)
     return ok(client.post("/api/v1/conversations", json={"person_id": person_id, "channel": channel}), 201)["id"]
+
+
+def queue_message(client, conversation_id: int, content: str = "Hola", sender_type: str = "staff") -> dict:
+    """Mensaje saliente en cola, como el que registra el servicio antes de enviarlo a WhatsApp.
+
+    `POST /conversations/{id}/messages` ahora envía de verdad (exige ventana de 24 h y destinatario), así
+    que las pruebas de estado e historial que solo necesitan un mensaje lo crean con el servicio.
+    """
+    from app.main import app
+    from app.modules.conversations.schemas.message_schemas import MessageResponse
+    from app.modules.conversations.services.message_service import MessageService
+    from app.shared.database.session import get_db
+
+    session = next(app.dependency_overrides[get_db]())
+    try:
+        message = MessageService(session).create_outbound(conversation_id, content, sender_type)
+        return MessageResponse.model_validate(message).model_dump(mode="json")
+    finally:
+        session.close()

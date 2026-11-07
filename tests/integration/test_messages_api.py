@@ -2,7 +2,7 @@ import pytest
 from sqlalchemy import text
 
 from app.modules.conversations.services.message_service import MessageService
-from tests.integration.helpers import assert_error, make_conversation, ok
+from tests.integration.helpers import assert_error, make_conversation, ok, queue_message
 
 CONVERSATIONS = "/api/v1/conversations"
 
@@ -12,51 +12,28 @@ def url(conversation_id, message_id=None):
     return base if message_id is None else f"{base}/{message_id}"
 
 
+class _Queued:
+    """Respuesta simulada con la forma de la API para un mensaje saliente ya puesto en cola."""
+
+    status_code = 201
+
+    def __init__(self, result):
+        self._result = result
+
+    def json(self):
+        return {"error": False, "message": "", "data": {"result": self._result}, "code": 201}
+
+
 def send(client, conversation_id, content="Hola", sender_type="ai"):
-    return client.post(url(conversation_id), json={"content": content, "sender_type": sender_type})
+    """Pone un mensaje saliente en cola (el POST HTTP envía por WhatsApp: ver test_whatsapp_send_api.py)."""
+    return _Queued(queue_message(client, conversation_id, content, sender_type))
 
 
 def delivery(client, message_id, status, **extra):
     return client.patch(f"/api/v1/messages/{message_id}/delivery-status", json={"delivery_status": status, **extra})
 
 
-def test_create_outbound_message_is_queued_without_sent_at(client):
-    conversation_id = make_conversation(client)
-    result = ok(send(client, conversation_id, "  Su cita es mañana  ", "staff"), 201)
-    assert (result["direction"], result["sender_type"], result["message_type"]) == ("outbound", "staff", "text")
-    assert result["content"] == "Su cita es mañana"
-    assert (result["delivery_status"], result["sent_at"], result["external_message_id"]) == ("queued", None, None)
-    assert result["conversation_id"] == conversation_id
-    assert result["created_at"] and result["updated_at"]
-
-
-@pytest.mark.parametrize("sender", ["ai", "staff"])
-def test_outbound_senders(client, sender):
-    assert send(client, make_conversation(client), sender_type=sender).status_code == 201
-
-
-@pytest.mark.parametrize(
-    "payload",
-    [{"content": "x", "sender_type": "person"}, {"content": "x", "sender_type": "bot"}, {"content": "x"},
-     {"sender_type": "ai"}, {"content": "", "sender_type": "ai"}, {"content": "   ", "sender_type": "ai"},
-     {"content": None, "sender_type": "ai"}, {"content": "x" * 4097, "sender_type": "ai"},
-     {"content": "x", "sender_type": "ai", "direction": "inbound"},
-     {"content": "x", "sender_type": "ai", "delivery_status": "read"},
-     {"content": "x", "sender_type": "ai", "message_type": "image"},
-     {"content": "x", "sender_type": "ai", "id": 1},
-     {"content": "x", "sender_type": "ai", "external_message_id": "abc"},
-     {"content": "x", "sender_type": "ai", "sent_at": "2026-01-01T00:00:00Z"}],
-)  # fmt: skip
-def test_clients_cannot_control_server_managed_fields(client, payload):
-    assert_error(client.post(url(make_conversation(client)), json=payload), 422)
-
-
-def test_content_of_exactly_the_maximum_length_is_accepted(client):
-    assert send(client, make_conversation(client), "x" * 4096).status_code == 201
-
-
 def test_missing_conversation(client):
-    assert_error(send(client, 999), 404)
     assert_error(client.get(url(999)), 404)
     assert_error(client.get(url(0)), 422)
 
@@ -125,9 +102,11 @@ def test_reprocessing_the_same_inbound_event_does_not_duplicate(client, session_
         service = MessageService(session)
         first, created1 = service.record_inbound(conversation_id, "Hola", "wamid.1")
         again, created2 = service.record_inbound(conversation_id, "Hola", "wamid.1")
-        elsewhere, created3 = service.record_inbound(other, "Hola", "wamid.1")  # otra conversación: otro ámbito
-        assert (created1, created2, created3) == (True, False, True) and again.id == first.id
+        elsewhere, created3 = service.record_inbound(other, "Hola", "wamid.1")  # el wamid es único globalmente
+        assert (created1, created2, created3) == (True, False, False)
+        assert again.id == first.id and elsewhere.id == first.id
     assert ok(client.get(url(conversation_id)))["total"] == 1
+    assert ok(client.get(url(other)))["total"] == 0
 
 
 def test_null_external_id_is_allowed_and_not_deduplicated(client, session_factory):

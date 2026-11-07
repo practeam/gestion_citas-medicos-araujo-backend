@@ -13,7 +13,12 @@ from app.modules.auth.auth_permission_catalog import PERMISSION_CATALOG
 from tests.integration.auth_helpers import bearer, make_user, token_for
 from tests.integration.helpers import assert_error
 
-PUBLIC = {("post", "/api/v1/auth/login")}  # único endpoint público
+# Públicos: el login y el webhook de Meta, que se autentica con su verify token y la firma de la solicitud.
+PUBLIC = {
+    ("post", "/api/v1/auth/login"),
+    ("get", "/api/v1/webhooks/whatsapp"),
+    ("post", "/api/v1/webhooks/whatsapp"),
+}
 AUTHENTICATED_ONLY = {("get", "/api/v1/auth/me"), ("post", "/api/v1/auth/logout")}  # JWT sin permiso de negocio
 METHODS = {"get", "post", "put", "patch", "delete"}
 
@@ -34,7 +39,7 @@ ALL = operations()
 PRIVATE = [(m, p, s) for m, p, s in ALL if (m, p) not in PUBLIC]
 
 
-def test_the_only_public_endpoint_is_login():
+def test_the_only_public_endpoints_are_login_and_the_meta_webhook():
     assert {(m, p) for m, p, scopes in ALL if scopes is None} == PUBLIC
 
 

@@ -12,7 +12,13 @@ from app.modules.dashboard.repositories.sql_functions import register_sqlite_fun
 from app.shared.database.base import Base
 from tests.integration.all_models import import_all_models
 from tests.integration.helpers import all_permissions_user
+from app.modules.whatsapp.whatsapp_dependencies import (
+    get_object_storage,
+    get_whatsapp_client,
+    get_whatsapp_settings,
+)
 from app.shared.database.session import get_db
+from tests.integration.fakes import FakeStorage, FakeWhatsAppClient, make_settings
 
 
 @pytest.fixture
@@ -31,7 +37,21 @@ def session_factory() -> Iterator[sessionmaker[Session]]:
 
 
 @pytest.fixture
-def anon_client(session_factory: sessionmaker[Session]) -> Iterator[TestClient]:
+def whatsapp() -> FakeWhatsAppClient:
+    """Doble de la API de WhatsApp: registra lo enviado y permite simular errores de Meta."""
+    return FakeWhatsAppClient()
+
+
+@pytest.fixture
+def storage() -> FakeStorage:
+    """R2 en memoria."""
+    return FakeStorage()
+
+
+@pytest.fixture
+def anon_client(
+    session_factory: sessionmaker[Session], whatsapp: FakeWhatsAppClient, storage: FakeStorage
+) -> Iterator[TestClient]:
     """Cliente con la seguridad real (sin token): para probar autenticación y autorización."""
 
     def override_get_db() -> Iterator[Session]:
@@ -39,13 +59,18 @@ def anon_client(session_factory: sessionmaker[Session]) -> Iterator[TestClient]:
             yield session
 
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_whatsapp_client] = lambda: whatsapp
+    app.dependency_overrides[get_object_storage] = lambda: storage
+    app.dependency_overrides[get_whatsapp_settings] = lambda: make_settings()
     with TestClient(app, raise_server_exceptions=False) as test_client:
         yield test_client
     app.dependency_overrides.clear()
 
 
 @pytest.fixture
-def client(session_factory: sessionmaker[Session]) -> Iterator[TestClient]:
+def client(
+    session_factory: sessionmaker[Session], whatsapp: FakeWhatsAppClient, storage: FakeStorage
+) -> Iterator[TestClient]:
     """Cliente de las pruebas funcionales: un usuario de prueba con todos los permisos del catálogo.
 
     Solo sustituye la identificación (`get_current_user`); la comprobación del permiso de cada
@@ -59,6 +84,9 @@ def client(session_factory: sessionmaker[Session]) -> Iterator[TestClient]:
 
     user = all_permissions_user()
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_whatsapp_client] = lambda: whatsapp
+    app.dependency_overrides[get_object_storage] = lambda: storage
+    app.dependency_overrides[get_whatsapp_settings] = lambda: make_settings()
     app.dependency_overrides[get_current_user] = lambda: user
     with TestClient(app, raise_server_exceptions=False) as test_client:
         yield test_client
