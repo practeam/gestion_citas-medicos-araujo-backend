@@ -12,6 +12,7 @@ from app.modules.clinics.models import clinic_model  # noqa: F401
 from app.modules.conversations.models import (  # noqa: F401
     conversation_assignment_model,
     conversation_model,
+    message_media_model,
     message_model,
 )
 from app.modules.patients.models import (  # noqa: F401
@@ -38,7 +39,7 @@ from app.modules.staff_members.models import (  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)  # no silenciar los loggers de la app
 
 target_metadata = Base.metadata
 
