@@ -28,6 +28,7 @@ from app.modules.special_conditions.special_condition_router import (
     router as special_conditions_router,
 )
 from app.modules.specialties.specialty_router import router as specialties_router
+from app.modules.whatsapp.whatsapp_router import router as whatsapp_router
 
 api_router = APIRouter()
 
@@ -58,3 +59,5 @@ api_router.include_router(appointment_detail_router, tags=["Appointment details"
 api_router.include_router(conversation_router, tags=["Conversations"])
 api_router.include_router(message_router, tags=["Messages"])
 api_router.include_router(assignment_router, tags=["Conversation assignments"])
+# Webhook público de Meta (firma propia, no JWT) y envío/descarga de multimedia del personal.
+api_router.include_router(whatsapp_router, tags=["WhatsApp"])
