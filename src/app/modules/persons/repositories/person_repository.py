@@ -32,6 +32,12 @@ class PersonRepository:
     def get_by_id(self, person_id: int) -> Person | None:
         return self._session.get(Person, person_id)
 
+    def find_by_phone(self, phones: list[str]) -> Person | None:
+        """Persona activa con alguno de los teléfonos exactos (la más antigua si hubiera varias)."""
+        return self._session.scalars(
+            select(Person).where(Person.phone.in_(phones), Person.is_active.is_(True)).order_by(Person.id)
+        ).first()
+
     def find_by_document(
         self, document_type: str, document_number: str, exclude_id: int | None = None
     ) -> Person | None:

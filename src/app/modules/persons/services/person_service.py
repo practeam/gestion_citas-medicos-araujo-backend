@@ -49,6 +49,10 @@ class PersonService:
             raise PersonNotFoundError()
         return person
 
+    def find_by_phone(self, phones: list[str]) -> Person | None:
+        """Búsqueda exacta por teléfono (p. ej. el de un contacto de mensajería); no valida formatos."""
+        return self._repository.find_by_phone(phones)
+
     def list(
         self,
         name: str | None,
