@@ -17,6 +17,7 @@ Cada módulo agrupa las entidades del modelo de datos que comparten un dominio f
 | `procedures` | `procedure` | Completo (modelo, endpoints, servicio, repositorio) | 17-0 |
 | `appointments` | `appointment`, `appointment_detail` | Completo (specs 17 y 18) | 17, 18 |
 | `schedules` | `clinic_schedule`, `staff_schedule`, `schedule_exception`, `schedule_override` | Completo (specs 13 a 16) | 13-16 |
+| `patient_guardians` | `patient_guardian` | Completo (spec 27): apoderados de pacientes | 27 |
 | `dashboard` | — (lee `patient` y `appointment`) | Completo (spec 24): indicadores y gráficas | 24 |
 | `auth` | — (usa `person`, `staff_member`, `staff_role`, `role`, `role_permission`, `permission`) | Completo (spec 23): login, JWT, RBAC, bootstrap | 23 |
 | `conversations` | `conversation`, `message`, `message_media`, `conversation_assignment` | Completo (specs 19 a 21, 26): conversaciones, bandeja, historial por cursor, mensajes y adjuntos | 19-21, 25, 26 |
@@ -28,6 +29,7 @@ Cada módulo agrupa las entidades del modelo de datos que comparten un dominio f
 - Un módulo no importa los modelos de otro. Las relaciones entre entidades de distintos módulos se expresan con claves foráneas (por nombre de tabla) y no con relaciones ORM.
 - `roles` no implementa `staff_role` (pertenece a `staff_members`), la autenticación ni la autorización efectiva (spec 01): eso es responsabilidad exclusiva de `auth` (ADR-009).
 - `auth` es el único propietario de JWT, contraseñas y autorización. Los demás módulos dependen solo de `auth.auth_dependencies` (`require_permission`, `get_current_user`). `auth` lee la cadena de RBAC con su propio repositorio de solo lectura (excepción documentada a «no leer modelos de otro módulo») y usa los servicios públicos de `roles`, `permissions`, `persons` y `staff_members` solo en el bootstrap.
+- `patient_guardians` depende de `patients` y `persons` (sus servicios públicos y el helper `apply_name_search`); ninguno de los dos depende de él. No duplica datos de `person` ni escribe en `patient`.
 - `dashboard` solo lee: agrega `patient` y `appointment` con su propio repositorio (excepción documentada, igual que `availability`), usa `ClinicService` para la zona horaria y las constantes de estado de `appointments`. No escribe datos ni duplica reglas de otros módulos.
 - Cuando un módulo necesite datos de otro, debe hacerlo mediante el servicio público del módulo propietario, no mediante su repositorio. Excepción documentada: `patients` y `staff_members` usan `PersonService` y, para listar por nombre, el helper de consulta `apply_name_search` de `persons` (hacen un `JOIN` de solo lectura con `person`).
 

@@ -156,12 +156,17 @@ Generada con `python scripts/export_permission_matrix.py` desde OpenAPI. `tests/
 | PATCH | `/conversation-assignments/{assignment_id}/end` | `conversation.assign` | Terminar una asignación |
 | GET | `/conversations` | `conversation.read` | Listar conversaciones (filtros por persona, canal, estado y rango) |
 | POST | `/conversations` | `conversation.create` | Crear una conversación (uso interno) |
+| GET | `/conversations/inbox` | `conversation.read` | Bandeja de atención: conversaciones por actividad reciente (cursor) |
 | GET | `/conversations/{conversation_id}` | `conversation.read` | Obtener una conversación por ID |
 | GET | `/conversations/{conversation_id}/assignments` | `conversation.read` | Historial de asignaciones de una conversación |
 | POST | `/conversations/{conversation_id}/assignments` | `conversation.assign` | Asignar o transferir una conversación |
+| GET | `/conversations/{conversation_id}/history` | `message.read` | Historial de mensajes paginado por cursor (últimas 24 horas y hacia atrás) |
 | GET | `/conversations/{conversation_id}/messages` | `message.read` | Listar los mensajes de una conversación |
-| POST | `/conversations/{conversation_id}/messages` | `message.send` | Crear un mensaje saliente interno (queda en cola) |
+| POST | `/conversations/{conversation_id}/messages` | `message.send` | Enviar un mensaje de texto por WhatsApp |
+| POST | `/conversations/{conversation_id}/messages/media` | `message.send` | Enviar una imagen, audio o documento por WhatsApp |
+| POST | `/conversations/{conversation_id}/messages/template` | `message.send` | Enviar una plantilla aprobada de WhatsApp |
 | GET | `/conversations/{conversation_id}/messages/{message_id}` | `message.read` | Obtener un mensaje de la conversación |
+| GET | `/conversations/{conversation_id}/messages/{message_id}/media` | `message.read` | Descargar el archivo adjunto de un mensaje |
 | PATCH | `/conversations/{conversation_id}/status` | `conversation.update` | Cerrar o reabrir una conversación |
 | GET | `/dashboard` | `dashboard.read` | Dashboard: indicadores y gráficas de pacientes y citas del periodo |
 | PATCH | `/messages/{message_id}/delivery-status` | `message.update` | Actualizar el estado de entrega desde el resultado del proveedor |
@@ -170,6 +175,11 @@ Generada con `python scripts/export_permission_matrix.py` desde OpenAPI. `tests/
 | GET | `/patients/{patient_id}` | `patient.read` | Obtener un paciente por ID |
 | PATCH | `/patients/{patient_id}` | `patient.update` | Actualizar los datos específicos del paciente |
 | GET | `/patients/{patient_id}/appointments` | `appointment.read` | Listar las citas de un paciente |
+| GET | `/patients/{patient_id}/guardians` | `patient_guardian.read` | Listar los apoderados de un paciente |
+| POST | `/patients/{patient_id}/guardians` | `patient_guardian.create` | Asociar una persona existente como apoderado de un paciente |
+| DELETE | `/patients/{patient_id}/guardians/{guardian_id}` | `patient_guardian.delete` | Eliminar la asociación entre un paciente y su apoderado |
+| GET | `/patients/{patient_id}/guardians/{guardian_id}` | `patient_guardian.read` | Obtener un apoderado de un paciente |
+| PATCH | `/patients/{patient_id}/guardians/{guardian_id}` | `patient_guardian.update` | Actualizar el parentesco de un apoderado |
 | GET | `/patients/{patient_id}/special-conditions` | `patient.read` | Listar las condiciones especiales de un paciente |
 | DELETE | `/patients/{patient_id}/special-conditions/{special_condition_id}` | `patient.update` | Quitar una condición especial de un paciente |
 | PATCH | `/patients/{patient_id}/special-conditions/{special_condition_id}` | `patient.update` | Modificar únicamente las notas de la relación |
@@ -186,6 +196,7 @@ Generada con `python scripts/export_permission_matrix.py` desde OpenAPI. `tests/
 | GET | `/persons/{person_id}` | `person.read` | Obtener una persona por ID |
 | PATCH | `/persons/{person_id}` | `person.update` | Actualizar los datos personales editables |
 | GET | `/persons/{person_id}/conversations` | `conversation.read` | Listar las conversaciones de una persona |
+| GET | `/persons/{person_id}/patients` | `patient_guardian.read` | Listar los pacientes de los que una persona es apoderada |
 | PATCH | `/persons/{person_id}/status` | `person.update` | Activar o desactivar una persona |
 | GET | `/procedures` | `procedure.read` | Listar procedimientos con paginación, filtros y orden |
 | POST | `/procedures` | `procedure.create` | Crear un procedimiento |
@@ -220,7 +231,7 @@ Generada con `python scripts/export_permission_matrix.py` desde OpenAPI. `tests/
 | PATCH | `/specialties/{specialty_id}` | `specialty.update` | Modificar nombre y descripción de una especialidad |
 | PATCH | `/specialties/{specialty_id}/status` | `specialty.update` | Activar o desactivar una especialidad |
 | GET | `/staff` | `staff_member.read` | Listar personal con paginación, filtros y orden |
-| POST | `/staff` | `staff_member.create` | Registrar un miembro del personal a partir de una persona existente |
+| POST | `/staff` | `staff_member.create` | Registrar un miembro del personal a partir de una persona existente (correo y contraseña obligatorios) |
 | GET | `/staff-members/{staff_member_id}/appointments` | `appointment.read` | Listar las citas de un miembro del personal |
 | GET | `/staff-members/{staff_member_id}/conversations` | `conversation.read` | Conversaciones actualmente asignadas a un miembro del personal |
 | GET | `/staff-members/{staff_member_id}/roles` | `staff_member.read` | Listar los roles asignados a un miembro del personal |
@@ -235,10 +246,12 @@ Generada con `python scripts/export_permission_matrix.py` desde OpenAPI. `tests/
 | DELETE | `/staff-members/{staff_member_id}/specialties/{specialty_id}` | `staff_member.remove_specialty` | Quitar una especialidad de un miembro del personal |
 | PUT | `/staff-members/{staff_member_id}/specialties/{specialty_id}` | `staff_member.assign_specialty` | Asignar una especialidad de forma idempotente |
 | GET | `/staff/{staff_id}` | `staff_member.read` | Obtener un miembro del personal por ID |
-| PATCH | `/staff/{staff_id}` | `staff_member.update` | Actualizar los datos específicos del personal |
+| PATCH | `/staff/{staff_id}` | `staff_member.update` | Actualizar los datos del personal (la contraseña es opcional) |
 | PATCH | `/staff/{staff_id}/status` | `staff_member.update` | Activar o desactivar un miembro del personal |
+| GET | `/webhooks/whatsapp` | **Público** | Verificación del webhook por Meta (hub.challenge) |
+| POST | `/webhooks/whatsapp` | **Público** | Recepción de eventos de WhatsApp (mensajes y estados) |
 
-Total de operaciones: 106
+Total de operaciones: 119
 
 ## Limitaciones y decisiones pendientes
 
