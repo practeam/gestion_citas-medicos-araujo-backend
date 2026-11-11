@@ -44,6 +44,7 @@ EXPECTED_TABLES = {
     "schedule_exception", "schedule_override", "conversation", "message",
     "conversation_assignment",
     "message_media",  # spec 25/26: adjuntos de WhatsApp (migración 0005)
+    "patient_guardian",  # spec 27: apoderados de pacientes (migración 0006)
 }  # fmt: skip
 
 

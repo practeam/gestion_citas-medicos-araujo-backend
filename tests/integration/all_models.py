@@ -10,6 +10,7 @@ MODEL_MODULES = [
     "conversations.models.conversation_model",
     "conversations.models.message_media_model",
     "conversations.models.message_model",
+    "patient_guardians.models.patient_guardian_model",
     "patients.models.patient_model",
     "patients.models.patient_special_condition_model",
     "permissions.models.permission_model",
