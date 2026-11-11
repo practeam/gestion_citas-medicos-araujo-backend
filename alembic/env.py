@@ -15,6 +15,7 @@ from app.modules.conversations.models import (  # noqa: F401
     message_media_model,
     message_model,
 )
+from app.modules.patient_guardians.models import patient_guardian_model  # noqa: F401
 from app.modules.patients.models import (  # noqa: F401
     patient_model,
     patient_special_condition_model,
