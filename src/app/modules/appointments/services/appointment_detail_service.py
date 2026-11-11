@@ -8,7 +8,6 @@ from app.modules.appointments.appointment_constants import BLOCKING_STATUSES
 from app.modules.appointments.appointment_detail_exceptions import (
     AppointmentDetailNotFoundError,
     AppointmentDetailsLockedError,
-    DetailPriceNotAllowedError,
     DetailProcedureInactiveError,
     DetailProcedureNotFoundError,
 )
@@ -60,8 +59,6 @@ class AppointmentDetailService:
             raise DetailProcedureNotFoundError() from exc
         if not procedure.is_active:
             raise DetailProcedureInactiveError()
-        if unit_price is not None and unit_price != procedure.base_price:
-            raise DetailPriceNotAllowedError()
 
         duration = procedure.base_duration_minutes * quantity
         self._ensure_fits(appointment, self._repository.sum_minutes(appointment_id) + duration)
@@ -69,7 +66,7 @@ class AppointmentDetailService:
             appointment_id=appointment_id,
             procedure_id=procedure_id,
             quantity=quantity,
-            unit_price=procedure.base_price,
+            unit_price=unit_price if unit_price is not None else procedure.base_price,
             duration_minutes=duration,
             notes=notes,
         )
