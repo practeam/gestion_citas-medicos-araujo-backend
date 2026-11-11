@@ -1,5 +1,6 @@
 """Webhook de Meta: verificación, firma, mensajes entrantes, multimedia, idempotencia y estados."""
 
+import logging
 import time
 
 import pytest
@@ -15,6 +16,7 @@ from tests.integration.fakes import (
     dumps,
     inbound_media,
     inbound_text,
+    PHONE_NUMBER_ID,
     make_settings,
     sign,
     status_event,
@@ -447,3 +449,50 @@ def test_a_failure_in_one_message_does_not_lose_the_others_and_asks_meta_to_retr
     assert [m["external_message_id"] for m in messages_of(client, conversation["id"])] == ["wamid.good"]
     ok(post(client, payload))  # el reintento completa lo pendiente sin duplicar lo ya guardado
     assert [m["external_message_id"] for m in messages_of(client, conversation["id"])] == ["wamid.good", "wamid.bad"]
+
+
+# --- trazabilidad: cada evento deja huella en los logs ------------------------------------------------------------
+
+
+def events(caplog) -> list[str]:
+    return [getattr(record, "event", None) for record in caplog.records if getattr(record, "event", None)]
+
+
+def test_a_delivered_message_and_status_leave_a_trace_in_the_logs(client, caplog):
+    """Formato real de Meta: `from_user_id`, `internal_1p_only_data`, `pricing`, contacto con `username`."""
+    message = inbound_text("wamid.REAL1", body="Hola", from_user_id="PE.1067794252949697")
+    message["internal_1p_only_data"] = {"account_context": {"cs_id": "1"}}
+    message["from_logical_id"] = "30091195195510"
+    status = status_event("wamid.OUT1", "read")
+    status["pricing"] = {"billable": True, "category": "utility"}
+    status["internal_1p_only_data"] = {"webhook_extra_data": "x"}
+    with caplog.at_level(logging.INFO):
+        deliver(client, messages=[message], statuses=[status], contacts=[contact(user_id="PE.1067794252949697")])
+    seen = events(caplog)
+    for expected in ("whatsapp.webhook_received", "whatsapp.message_received", "whatsapp.status_received", "whatsapp.webhook_processed"):
+        assert expected in seen, seen
+    processed = next(r for r in caplog.records if getattr(r, "event", "") == "whatsapp.webhook_processed")
+    assert (processed.messages_processed, processed.failures) == (1, 0)
+
+
+def test_rejections_and_misconfiguration_are_logged_without_leaking_secrets(client, caplog):
+    payload = webhook_payload(messages=[inbound_text("wamid.1")], contacts=[contact()])
+    with caplog.at_level(logging.INFO):
+        assert_error(post(client, payload, secret="otro-secreto"), 403)
+        post(client, webhook_payload(messages=[inbound_text("wamid.2")], phone_number_id="OTRO-ID", contacts=[contact()]))
+    seen = events(caplog)
+    assert "whatsapp.signature_rejected" in seen and "whatsapp.foreign_number" in seen
+    foreign = next(r for r in caplog.records if getattr(r, "event", "") == "whatsapp.foreign_number")
+    assert (foreign.received_phone_number_id, foreign.expected_phone_number_id) == ("OTRO-ID", PHONE_NUMBER_ID)
+    everything = " ".join(str(record.__dict__) for record in caplog.records)
+    assert APP_SECRET not in everything and "otro-secreto" not in everything and "sha256=" not in everything
+
+
+def test_unconfigured_integration_and_verification_are_logged(client, caplog):
+    params = {"hub.mode": "subscribe", "hub.verify_token": VERIFY_TOKEN, "hub.challenge": "9"}
+    with caplog.at_level(logging.INFO):
+        assert client.get(WEBHOOK, params=params).status_code == 200
+        override_settings(whatsapp_verify_token="", whatsapp_app_secret="")
+        assert_error(client.get(WEBHOOK, params=params), 503)
+    seen = events(caplog)
+    assert "whatsapp.verified" in seen and "whatsapp.not_configured" in seen

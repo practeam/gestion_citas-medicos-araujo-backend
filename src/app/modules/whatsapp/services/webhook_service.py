@@ -68,7 +68,13 @@ class WebhookService:
 
         for entry in payload.entry:
             for change in entry.changes:
-                if change.field != "messages" or not self._is_our_number(change.value):
+                if change.field != "messages":
+                    logger.info(
+                        "Webhook change ignored",
+                        extra={"event": "whatsapp.change_ignored", "field": change.field, "reason": "field_not_handled"},
+                    )
+                    continue
+                if not self._is_our_number(change.value):
                     continue
                 contacts = self._index_contacts(change.value.contacts)
                 for message in change.value.messages:
@@ -94,6 +100,16 @@ class WebhookService:
                             "Status processing failed",
                             extra={"event": "whatsapp.status_failed", "external_message_id": status.id},
                         )
+        logger.info(
+            "Webhook processed",
+            extra={
+                "event": "whatsapp.webhook_processed",
+                "messages_processed": counters["messages"],
+                "messages_duplicated": counters["duplicated"],
+                "statuses_processed": counters["statuses"],
+                "failures": failures,
+            },
+        )
         if failures:
             # 500: Meta reintenta el lote; lo ya guardado no se duplica gracias a la idempotencia.
             raise WebhookProcessingError()
@@ -108,7 +124,15 @@ class WebhookService:
     def _is_our_number(self, value: WebhookValue) -> bool:
         phone_number_id = value.metadata.phone_number_id if value.metadata else None
         if phone_number_id != self._settings.whatsapp_phone_number_id:
-            logger.warning("Webhook for another phone number ignored", extra={"event": "whatsapp.foreign_number"})
+            logger.warning(
+                "Webhook for another phone number ignored",
+                extra={
+                    "event": "whatsapp.foreign_number",
+                    "received_phone_number_id": phone_number_id,  # identificador técnico de Meta, no un teléfono
+                    "expected_phone_number_id": self._settings.whatsapp_phone_number_id or None,
+                    "hint": "WHATSAPP_PHONE_NUMBER_ID debe ser el 'Phone number ID', no el número ni el WABA ID",
+                },
+            )
             return False
         return True
 
@@ -123,6 +147,10 @@ class WebhookService:
 
     def _process_message(self, message: WebhookMessage, contacts: dict[str, WebhookContact]) -> bool | None:
         """`True` si el mensaje era nuevo, `False` si ya estaba registrado, `None` si no se pudo atribuir."""
+        logger.info(
+            "Inbound message received",
+            extra={"event": "whatsapp.message_received", "external_message_id": message.id, "message_type": message.type},
+        )
         existing = self._messages.find_by_external_id(message.id)
         if existing is not None:
             # Reentrega de Meta: no se crea nada (ni siquiera una conversación), pero se reintenta un adjunto pendiente.
@@ -175,6 +203,10 @@ class WebhookService:
 
     def _process_status(self, status: WebhookStatus) -> None:
         target = STATUS_MAP.get(status.status)
+        logger.info(
+            "Delivery status received",
+            extra={"event": "whatsapp.status_received", "external_message_id": status.id, "provider_status": status.status},
+        )
         if target is None:
             return
         if target == "failed":

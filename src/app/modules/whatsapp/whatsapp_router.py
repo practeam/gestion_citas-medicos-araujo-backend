@@ -58,7 +58,12 @@ def verify_webhook(
     challenge: str | None = Query(default=None, alias="hub.challenge", max_length=256),
     settings: Settings = Depends(get_whatsapp_settings),
 ):
+    logger.info(
+        "Webhook verification requested",
+        extra={"event": "whatsapp.verify_requested", "hub_mode": mode, "has_token": verify_token is not None},
+    )
     if not settings.whatsapp_verify_token:
+        logger.warning("WhatsApp verify token not configured", extra={"event": "whatsapp.not_configured", "missing": "verify_token"})
         raise WhatsAppNotConfiguredError()
     if (
         mode != "subscribe"
@@ -66,8 +71,17 @@ def verify_webhook(
         or verify_token is None
         or not hmac.compare_digest(verify_token.encode(), settings.whatsapp_verify_token.encode())
     ):
-        logger.warning("Webhook verification rejected", extra={"event": "whatsapp.verify_rejected"})
+        logger.warning(
+            "Webhook verification rejected",
+            extra={
+                "event": "whatsapp.verify_rejected",
+                "hub_mode": mode,
+                "has_challenge": challenge is not None,
+                "has_token": verify_token is not None,
+            },
+        )
         raise WebhookVerificationError()
+    logger.info("Webhook verified", extra={"event": "whatsapp.verified"})
     return PlainTextResponse(challenge)
 
 
@@ -87,16 +101,36 @@ def receive_webhook(
     settings: Settings = Depends(get_whatsapp_settings),
     service: WebhookService = Depends(get_webhook_service),
 ):
+    signature = request.headers.get(SIGNATURE_HEADER)
+    # Nunca se registran el cuerpo, la firma ni el secreto: solo datos para saber qué llegó y por qué se rechazó.
+    logger.info(
+        "Webhook received",
+        extra={
+            "event": "whatsapp.webhook_received",
+            "body_bytes": len(body),
+            "has_signature": signature is not None,
+            "signature_format_ok": bool(signature and signature.startswith("sha256=")),
+        },
+    )
     if not settings.whatsapp_app_secret:
+        logger.warning("WhatsApp app secret not configured", extra={"event": "whatsapp.not_configured", "missing": "app_secret"})
         raise WhatsAppNotConfiguredError()
-    if not is_valid_signature(settings.whatsapp_app_secret, body, request.headers.get(SIGNATURE_HEADER)):
-        logger.warning("Webhook signature rejected", extra={"event": "whatsapp.signature_rejected"})
+    if not is_valid_signature(settings.whatsapp_app_secret, body, signature):
+        logger.warning(
+            "Webhook signature rejected",
+            extra={
+                "event": "whatsapp.signature_rejected",
+                "body_bytes": len(body),
+                "has_signature": signature is not None,
+                "hint": "revise WHATSAPP_APP_SECRET (App Secret de la app, no el token) y que ningún proxy altere el cuerpo",
+            },
+        )
         raise WebhookSignatureError()
     try:
         payload = WebhookPayload.model_validate_json(body)
     except ValidationError:
         # Firma válida pero estructura inesperada: se registra y se confirma para no provocar reintentos inútiles.
-        logger.warning("Webhook payload not understood", extra={"event": "whatsapp.bad_payload"})
+        logger.warning("Webhook payload not understood", extra={"event": "whatsapp.bad_payload", "body_bytes": len(body)})
         return success_response(
             WebhookResult(messages_processed=0, messages_duplicated=0, statuses_processed=0), "Evento ignorado"
         )
