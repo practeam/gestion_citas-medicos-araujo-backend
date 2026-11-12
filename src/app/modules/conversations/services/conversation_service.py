@@ -48,6 +48,11 @@ def phone_digits(phone: str | None) -> str | None:
     return digits if 6 <= len(digits) <= 15 else None
 
 
+def whatsapp_number(person: Person) -> str | None:
+    """Número de WhatsApp de la persona: `phone_whatsapp` y, si no lo tiene, `phone` (datos anteriores)."""
+    return person.phone_whatsapp or person.phone
+
+
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -68,8 +73,8 @@ class ConversationService:
             person_id=person_id,
             channel=channel,
             status=STATUS_OPEN,
-            # Si la persona tiene teléfono, la respuesta del contacto por WhatsApp reutiliza esta conversación.
-            external_contact_id=phone_digits(person.phone),
+            # Si la persona tiene número de WhatsApp, la respuesta del contacto reutiliza esta conversación.
+            external_contact_id=phone_digits(whatsapp_number(person)),
             last_message_at=now,
         )
         try:
@@ -255,7 +260,8 @@ class ConversationService:
             {
                 "first_name": name,
                 "last_name": CONTACT_LAST_NAME,
-                "phone": f"+{phone_id}" if phone_id else None,
+                # El contacto solo aporta su número de WhatsApp; `phone` (llamadas) queda vacío.
+                "phone_whatsapp": f"+{phone_id}" if phone_id else None,
             }
         )
         return person.id

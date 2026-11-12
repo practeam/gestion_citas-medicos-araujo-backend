@@ -14,7 +14,11 @@ from app.modules.conversations.conversation_constants import (
 from app.modules.conversations.conversation_exceptions import ConversationContactRequiredError
 from app.modules.conversations.models.conversation_model import Conversation
 from app.modules.conversations.models.message_model import Message
-from app.modules.conversations.services.conversation_service import ConversationService, phone_digits
+from app.modules.conversations.services.conversation_service import (
+    ConversationService,
+    phone_digits,
+    whatsapp_number,
+)
 from app.modules.conversations.services.message_service import MediaInfo, MessageService
 from app.modules.persons.services.person_service import PersonService
 from app.modules.whatsapp.clients.whatsapp_client import Recipient, WhatsAppClient
@@ -122,7 +126,7 @@ class OutboundService:
     def _recipient_for(self, conversation: Conversation) -> Recipient:
         contact_id = conversation.external_contact_id
         if contact_id is None:
-            contact_id = phone_digits(self._persons.get(conversation.person_id).phone)
+            contact_id = phone_digits(whatsapp_number(self._persons.get(conversation.person_id)))
         if contact_id is None:
             raise ConversationContactRequiredError()
         return Recipient.from_contact_id(contact_id)

@@ -13,7 +13,11 @@ from app.modules.conversations.schemas.conversation_schemas import (
     InboxItem,
     InboxLastMessage,
 )
-from app.modules.conversations.services.conversation_service import ConversationService, InboxEntry
+from app.modules.conversations.services.conversation_service import (
+    ConversationService,
+    InboxEntry,
+    whatsapp_number,
+)
 from app.shared.pagination.cursor import CursorPage, CursorParams
 from app.shared.pagination.page import PageParams, PageResult, SortOrder
 from app.shared.schemas.api_response import ApiResponse, error_responses, success_response
@@ -96,7 +100,7 @@ def _inbox_item(entry: InboxEntry) -> InboxItem:
         channel=conversation.channel,
         status=conversation.status,
         contact_name=" ".join(part for part in (person.first_name, person.last_name) if part),
-        contact_phone=person.phone,
+        contact_phone=whatsapp_number(person),
         external_contact_id=conversation.external_contact_id,
         assigned_staff_member_id=entry.assigned_staff_member_id,
         last_message_at=conversation.last_message_at,
