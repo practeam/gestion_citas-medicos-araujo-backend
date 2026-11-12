@@ -26,7 +26,8 @@ Prefijo `/api/v1/persons`, envoltorio común de la Skill 02.
 ## Reglas de negocio
 
 - **Documento:** `document_type` y `document_number` se indican juntos o se omiten juntos; no se asume ningún formato nacional. Normalización: tipo en mayúsculas (letras, dígitos, `_`); número sin espacios, en mayúsculas (letras, dígitos, `.`, `/`, `-`). Unicidad por (tipo, número) normalizados → 409. Varias personas sin documento no entran en conflicto. En un PATCH que deje el documento incompleto → 422.
-- `birth_date` no puede ser futura (hoy se admite). `phone` y `email` según `shared/schemas/contact.py`; no son identificadores únicos.
+- `birth_date` no puede ser futura (hoy se admite). `phone`, `phone_whatsapp` y `email` según `shared/schemas/contact.py`; no son identificadores únicos.
+- **Dos números:** `phone` es el teléfono de contacto/llamadas y `phone_whatsapp` el número que usa el módulo de WhatsApp (migración `0007`). Ambos son opcionales e independientes; pueden ser iguales. Los mensajes entrantes se asocian a la persona por `phone_whatsapp` y, si ninguna lo tiene, por `phone`; los salientes y la bandeja usan `phone_whatsapp` y, si falta, `phone`. Un contacto nuevo creado por un webhook guarda su número solo en `phone_whatsapp`.
 - Desactivar solo cambia `is_active`; no borra ni desactiva registros relacionados. Sin borrado físico.
 - No se crean personas automáticamente.
 

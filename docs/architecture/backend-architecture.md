@@ -74,7 +74,8 @@ sistema_gestion_citas/
 │       ├── 0003_conversation_assignment_active_unique.py   # spec 21
 │       ├── 0004_dashboard_indexes.py   # spec 24
 │       ├── 0005_whatsapp_messaging.py  # spec 25/26 (incremental e idempotente)
-│       └── 0006_patient_guardian.py    # spec 27
+│       ├── 0006_patient_guardian.py    # spec 27
+│       └── 0007_person_phone_whatsapp.py   # person.phone_whatsapp
 ├── scripts/
 │   ├── seed_security.py             # bootstrap de seguridad (rol admin, permisos, administrador)
 │   ├── export_permission_matrix.py  # matriz endpoint → permiso desde OpenAPI

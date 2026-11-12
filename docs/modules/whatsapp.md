@@ -37,6 +37,7 @@ Los dos endpoints del webhook son los únicos públicos además del login; se au
 ## Dependencias y límites
 
 - Depende de `conversations` (servicios `ConversationService`/`MessageService` y los modelos `Message`/`MessageMedia`, solo como tipos) y de `persons` (`PersonService`). `conversations` **no** depende de `whatsapp`.
+- **Número del contacto:** el módulo usa `person.phone_whatsapp` (con `phone` como respaldo para datos anteriores) para asociar los mensajes entrantes a una persona y para elegir el destinatario de los salientes. Ver [persons.md](persons.md).
 - Usa `shared/storage` (R2). El servicio de R2 se inyecta de forma perezosa (`LazyR2Storage`).
 - No toca citas, horarios ni disponibilidad.
 
