@@ -52,6 +52,7 @@ class PersonCreateRequest(BaseModel):
     document_number: DocumentNumber | None = None
     birth_date: BirthDate | None = None
     phone: PhoneNumber | None = None
+    phone_whatsapp: PhoneNumber | None = None
     email: EmailAddress | None = None
     address: PersonAddress | None = None
 
@@ -74,6 +75,7 @@ class PersonUpdateRequest(BaseModel):
     document_number: DocumentNumber | None = None
     birth_date: BirthDate | None = None
     phone: PhoneNumber | None = None
+    phone_whatsapp: PhoneNumber | None = None
     email: EmailAddress | None = None
     address: PersonAddress | None = None
 

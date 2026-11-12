@@ -33,10 +33,18 @@ class PersonRepository:
         return self._session.get(Person, person_id)
 
     def find_by_phone(self, phones: list[str]) -> Person | None:
-        """Persona activa con alguno de los teléfonos exactos (la más antigua si hubiera varias)."""
-        return self._session.scalars(
-            select(Person).where(Person.phone.in_(phones), Person.is_active.is_(True)).order_by(Person.id)
-        ).first()
+        """Persona activa con alguno de los números exactos.
+
+        Primero coincide con `phone_whatsapp`; si ninguna lo tiene, con `phone` (datos anteriores al campo).
+        Entre varias, la más antigua.
+        """
+        for column in (Person.phone_whatsapp, Person.phone):
+            person = self._session.scalars(
+                select(Person).where(column.in_(phones), Person.is_active.is_(True)).order_by(Person.id)
+            ).first()
+            if person is not None:
+                return person
+        return None
 
     def find_by_document(
         self, document_type: str, document_number: str, exclude_id: int | None = None

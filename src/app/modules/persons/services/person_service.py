@@ -23,6 +23,7 @@ EDITABLE_FIELDS = (
     "document_number",
     "birth_date",
     "phone",
+    "phone_whatsapp",
     "email",
     "address",
 )
@@ -50,7 +51,7 @@ class PersonService:
         return person
 
     def find_by_phone(self, phones: list[str]) -> Person | None:
-        """Búsqueda exacta por teléfono (p. ej. el de un contacto de mensajería); no valida formatos."""
+        """Búsqueda exacta (p. ej. el de un contacto de mensajería); prioriza `phone_whatsapp` sobre `phone`."""
         return self._repository.find_by_phone(phones)
 
     def list(

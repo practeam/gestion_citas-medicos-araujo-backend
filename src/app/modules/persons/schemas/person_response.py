@@ -22,6 +22,7 @@ class PersonSummary(BaseModel):
 class PersonResponse(PersonSummary):
     birth_date: date | None
     phone: str | None
+    phone_whatsapp: str | None
     email: str | None
     address: str | None
     created_at: datetime
