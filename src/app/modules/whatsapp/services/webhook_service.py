@@ -12,6 +12,7 @@ from app.modules.conversations.conversation_constants import (
 )
 from app.modules.conversations.services.conversation_service import ConversationService
 from app.modules.conversations.services.message_service import MediaInfo, MessageService
+from app.modules.reminders.services.reminder_service import ReminderService
 from app.modules.whatsapp.schemas.whatsapp_schemas import (
     WebhookContact,
     WebhookMedia,
@@ -57,6 +58,7 @@ class WebhookService:
         self._settings = settings
         self._conversations = ConversationService(session)
         self._messages = MessageService(session)
+        self._reminders = ReminderService(session, time_zone=settings.app_timezone)
         self._media = media
 
     def process(self, payload: WebhookPayload) -> WebhookResult:
@@ -222,6 +224,8 @@ class WebhookService:
                 },
             )
         message = self._messages.apply_provider_status(status.id, target, _from_unix(status.timestamp))
+        if message is None and self._reminders.apply_delivery_status(status.id, status.status):
+            return  # era el estado de un recordatorio de cita, que no genera mensajes en la bandeja
         if message is None:
             logger.info(
                 "Status for an unknown message",
