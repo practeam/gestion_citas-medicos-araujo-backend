@@ -45,6 +45,7 @@ EXPECTED_TABLES = {
     "conversation_assignment",
     "message_media",  # spec 25/26: adjuntos de WhatsApp (migración 0005)
     "patient_guardian",  # spec 27: apoderados de pacientes (migración 0006)
+    "appointment_reminder",  # spec 28: recordatorios y cola de envíos (migración 0008)
 }  # fmt: skip
 
 

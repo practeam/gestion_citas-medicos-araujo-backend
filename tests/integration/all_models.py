@@ -16,6 +16,7 @@ MODEL_MODULES = [
     "permissions.models.permission_model",
     "persons.models.person_model",
     "procedures.models.procedure_model",
+    "reminders.models.reminder_model",
     "roles.models.role_model",
     "roles.models.role_permission_model",
     "schedules.models.clinic_schedule_model",
