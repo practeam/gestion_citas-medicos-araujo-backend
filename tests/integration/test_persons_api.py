@@ -24,10 +24,24 @@ def test_register_with_required_fields_only(client):
     result = response.json()["data"]["result"]
     assert response.status_code == 201 and response.json()["code"] == 201
     assert (result["first_name"], result["last_name"]) == ("Ana", "Pérez")
-    for field in ("document_type", "document_number", "birth_date", "phone", "email", "address"):
+    for field in ("document_type", "document_number", "birth_date", "phone", "phone_whatsapp", "email", "address"):
         assert result[field] is None
     assert result["is_active"] is True
     assert result["created_at"] and result["updated_at"]
+
+
+def test_two_numbers_phone_and_phone_whatsapp(client):
+    result = create(client, phone="987654321", phone_whatsapp=" +51 912 345 678 ").json()["data"]["result"]
+    assert (result["phone"], result["phone_whatsapp"]) == ("987654321", "+51 912 345 678")
+    changed = client.patch(f"{URL}/1", json={"phone_whatsapp": "+51 999 888 777"}).json()["data"]["result"]
+    assert (changed["phone"], changed["phone_whatsapp"]) == ("987654321", "+51 999 888 777")
+    cleared = client.patch(f"{URL}/1", json={"phone_whatsapp": None}).json()["data"]["result"]
+    assert cleared["phone_whatsapp"] is None and cleared["phone"] == "987654321"
+
+
+@pytest.mark.parametrize("value", ["abc", "123", "++51987654321", "1234567890123456"])
+def test_rejects_invalid_phone_whatsapp(client, value):
+    assert_error(create(client, phone_whatsapp=value), 422)
 
 
 def test_response_never_exposes_password_hash(client):

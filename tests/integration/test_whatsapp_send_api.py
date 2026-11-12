@@ -187,6 +187,17 @@ def test_the_person_phone_is_used_when_the_conversation_has_no_contact_id(client
     assert whatsapp.sent[0]["recipient"] == Recipient(wa_id=WA_ID)
 
 
+def test_phone_whatsapp_is_used_instead_of_phone(client, session_factory, whatsapp):
+    person_id = make_person(client, phone="+51 900 000 001", phone_whatsapp=PHONE)
+    conversation_id = make_conversation(client, person_id)
+    with session_factory() as session:
+        MessageService(session).record_inbound(conversation_id, "Hola", "wamid.in.wa")
+        session.get(Conversation, conversation_id).external_contact_id = None
+        session.commit()
+    ok(text(client, conversation_id), 201)
+    assert whatsapp.sent[0]["recipient"] == Recipient(wa_id=WA_ID)
+
+
 # --- errores del proveedor ------------------------------------------------------------------------------------------------
 
 

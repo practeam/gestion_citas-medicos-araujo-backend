@@ -139,7 +139,8 @@ def test_first_text_message_creates_person_conversation_and_message(client):
     assert conversation["last_inbound_at"] is not None and conversation["last_message_at"] is not None
 
     person = ok(client.get(f"/api/v1/persons/{conversation['person_id']}"))
-    assert (person["first_name"], person["phone"]) == ("Ana Torres", f"+{WA_ID}")
+    assert (person["first_name"], person["phone_whatsapp"]) == ("Ana Torres", f"+{WA_ID}")
+    assert person["phone"] is None
 
     (message,) = messages_of(client, conversation["id"])
     assert (message["direction"], message["sender_type"], message["delivery_status"]) == ("inbound", "person", "received")
@@ -170,6 +171,21 @@ def test_a_known_person_with_the_same_phone_is_reused(client):
     assert ok(client.get("/api/v1/persons"))["total"] == 1
 
 
+def test_a_known_person_is_found_by_phone_whatsapp(client):
+    person_id = make_person(client, first_name="Luis", last_name="Rojas", phone="+51900000001", phone_whatsapp=f"+{WA_ID}")
+    deliver(client, [inbound_text("wamid.A")])
+    (conversation,) = conversations(client)
+    assert conversation["person_id"] == person_id
+    assert ok(client.get("/api/v1/persons"))["total"] == 1
+
+
+def test_phone_whatsapp_wins_over_another_persons_phone(client):
+    make_person(client, first_name="Otro", last_name="Contacto", phone=f"+{WA_ID}")
+    wa_person = make_person(client, first_name="Luis", last_name="Rojas", phone_whatsapp=f"+{WA_ID}")
+    deliver(client, [inbound_text("wamid.A")])
+    assert conversations(client)[0]["person_id"] == wa_person
+
+
 def test_after_closing_the_conversation_a_new_one_opens_for_the_same_person(client):
     deliver(client, [inbound_text("wamid.A")])
     (first,) = conversations(client)
@@ -193,7 +209,7 @@ def test_a_contact_that_hides_their_number_is_identified_by_bsuid(client):
     (conversation,) = conversations(client)
     assert conversation["external_contact_id"] == bsuid
     person = ok(client.get(f"/api/v1/persons/{conversation['person_id']}"))
-    assert person["phone"] is None
+    assert person["phone"] is None and person["phone_whatsapp"] is None
     deliver(client, [inbound_text("wamid.B", sender=None, from_user_id=bsuid)], contacts=[contact(wa_id=None, user_id=bsuid)])
     assert len(conversations(client)) == 1
 
