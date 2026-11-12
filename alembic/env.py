@@ -23,6 +23,7 @@ from app.modules.patients.models import (  # noqa: F401
 from app.modules.permissions.models import permission_model  # noqa: F401
 from app.modules.persons.models import person_model  # noqa: F401
 from app.modules.procedures.models import procedure_model  # noqa: F401
+from app.modules.reminders.models import reminder_model  # noqa: F401
 from app.modules.roles.models import role_model, role_permission_model  # noqa: F401
 from app.modules.schedules.models import (  # noqa: F401
     clinic_schedule_model,
