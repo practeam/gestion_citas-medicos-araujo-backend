@@ -41,6 +41,15 @@ class Settings(BaseSettings):
     whatsapp_verify_token: str = ""
     whatsapp_api_version: str = ""
 
+    # Recordatorios de citas (módulo `reminders`). En modo de prueba se envía una plantilla genérica
+    # (`hello_world`, sin parámetros) en lugar de la plantilla definitiva aprobada por Meta.
+    whatsapp_reminder_test_mode: bool = True
+    whatsapp_reminder_test_template: str = "hello_world"
+    whatsapp_reminder_test_language: str = "en_US"  # `hello_world` solo existe en inglés
+    whatsapp_reminder_template: str = "appointment_reminder"
+    whatsapp_reminder_language: str = "es"
+    reminder_worker_poll_seconds: int = Field(default=5, gt=0)
+
     # Cloudflare R2 (compatible con S3). Bucket privado: los archivos solo se sirven a través del backend.
     r2_account_id: str = ""
     r2_access_key_id: str = ""

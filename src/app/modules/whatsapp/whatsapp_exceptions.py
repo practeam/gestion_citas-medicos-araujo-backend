@@ -29,10 +29,19 @@ class WhatsAppApiError(AppError):
     status_code = 502
     default_message = "WhatsApp no pudo procesar la solicitud"
 
-    def __init__(self, message: str | None = None, status: int | None = None, code: int | None = None) -> None:
+    def __init__(
+        self,
+        message: str | None = None,
+        status: int | None = None,
+        code: int | None = None,
+        outcome_unknown: bool = False,
+    ) -> None:
         super().__init__(message)
         self.status = status
         self.code = code
+        # `True` si la solicitud pudo haber llegado a Meta (tiempo de espera o 5xx en un envío no idempotente):
+        # no se sabe si el mensaje salió y no debe reintentarse a ciegas.
+        self.outcome_unknown = outcome_unknown
 
 
 class ReplyWindowClosedError(ConflictError):

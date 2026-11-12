@@ -124,7 +124,8 @@ class WhatsAppClient:
             return str(response.json()["messages"][0]["id"])
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             logger.error("Unexpected WhatsApp send response", extra={"event": "whatsapp.bad_response"})
-            raise WhatsAppApiError("Respuesta inesperada de WhatsApp") from exc
+            # Meta respondió 2xx: el mensaje pudo haber salido aunque no se lea su identificador.
+            raise WhatsAppApiError("Respuesta inesperada de WhatsApp", outcome_unknown=True) from exc
 
     # --- multimedia -------------------------------------------------------------------------------
 
@@ -201,12 +202,13 @@ class WhatsAppClient:
                 self._log_transport(attempt, exc)
             except httpx.TransportError as exc:
                 retryable = idempotent  # puede haber llegado: solo se repite lo que no duplica efectos
-                last_error = WhatsAppApiError("WhatsApp no respondió a tiempo")
+                last_error = WhatsAppApiError("WhatsApp no respondió a tiempo", outcome_unknown=not idempotent)
                 self._log_transport(attempt, exc)
             else:
                 if response.status_code < 400:
                     return response
                 last_error = self._error_from(response)
+                last_error.outcome_unknown = not idempotent and response.status_code >= 500
                 retryable = response.status_code == 429 or (idempotent and response.status_code >= 500)
                 if not retryable:
                     raise last_error
