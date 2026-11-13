@@ -37,6 +37,7 @@ Los dos endpoints del webhook son los únicos públicos además del login; se au
 ## Dependencias y límites
 
 - Depende de `conversations` (servicios `ConversationService`/`MessageService` y los modelos `Message`/`MessageMedia`, solo como tipos) y de `persons` (`PersonService`). `conversations` **no** depende de `whatsapp`.
+- **Recordatorios:** el cliente de este módulo también lo usa `reminders` (a través de su proveedor de WhatsApp). Si un estado de entrega del webhook no corresponde a un mensaje de la bandeja, se ofrece a `ReminderService.apply_delivery_status`. `WhatsAppApiError.outcome_unknown` indica que el envío pudo haber salido (tiempo de espera, `5xx` o respuesta ilegible) y no debe reintentarse a ciegas.
 - **Número del contacto:** el módulo usa `person.phone_whatsapp` (con `phone` como respaldo para datos anteriores) para asociar los mensajes entrantes a una persona y para elegir el destinatario de los salientes. Ver [persons.md](persons.md).
 - Usa `shared/storage` (R2). El servicio de R2 se inyecta de forma perezosa (`LazyR2Storage`).
 - No toca citas, horarios ni disponibilidad.

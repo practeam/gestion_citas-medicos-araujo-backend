@@ -6,7 +6,7 @@ Spec 25. Módulo [`whatsapp`](../modules/whatsapp.md). Un único número de What
 
 - Recibe mensajes de texto, imagen, audio y documento y los estados `sent`, `delivered`, `read` y `failed`.
 - Envía texto, imagen, audio, documento y plantillas aprobadas.
-- No hay IA, respuestas automáticas, agendamiento ni recordatorios (fuera de alcance de esta fase).
+- No hay IA, respuestas automáticas ni agendamiento (fuera de alcance de esta fase). Los **recordatorios de citas** los envía el módulo [`reminders`](../modules/reminders.md) con plantillas, reutilizando este cliente y estas variables.
 - El frontend nunca habla con Meta ni recibe sus credenciales.
 
 ## Variables de entorno

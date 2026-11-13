@@ -58,6 +58,7 @@ sistema_gestion_citas/
 │   │   ├── availability.md
 │   │   ├── dashboard.md
 │   │   ├── patient_guardians.md
+│   │   ├── reminders.md
 │   │   ├── appointments.md
 │   │   ├── conversations.md
 │   │   └── whatsapp.md
@@ -75,10 +76,12 @@ sistema_gestion_citas/
 │       ├── 0004_dashboard_indexes.py   # spec 24
 │       ├── 0005_whatsapp_messaging.py  # spec 25/26 (incremental e idempotente)
 │       ├── 0006_patient_guardian.py    # spec 27
-│       └── 0007_person_phone_whatsapp.py   # person.phone_whatsapp
+│       ├── 0007_person_phone_whatsapp.py   # person.phone_whatsapp
+│       └── 0008_appointment_reminder.py    # spec 28
 ├── scripts/
 │   ├── seed_security.py             # bootstrap de seguridad (rol admin, permisos, administrador)
 │   ├── export_permission_matrix.py  # matriz endpoint → permiso desde OpenAPI
+│   ├── run_reminders.py             # programador diario (07:00) y worker de recordatorios (spec 28)
 │   └── main.py                      # utilidad: imprime el árbol del proyecto
 ├── src/
 │   └── app/
@@ -129,6 +132,7 @@ sistema_gestion_citas/
 │       │   ├── procedures/          # módulo completo (spec 17-0); lo consulta appointments
 │       │   ├── whatsapp/            # webhook de Meta, envío y multimedia (spec 25); ver docs/modules/whatsapp.md
 │       │   ├── patient_guardians/   # apoderados de pacientes (spec 27, ADR-012); ver docs/modules/patient_guardians.md
+│       │   ├── reminders/           # recordatorios de citas: cola en PostgreSQL y worker, sin endpoints (spec 28, ADR-013); ver docs/modules/reminders.md
 │       │   ├── dashboard/           # indicadores y gráficas de solo lectura (spec 24); ver docs/modules/dashboard.md
 │       │   ├── auth/                # JWT + RBAC centralizados (spec 23, ADR-009); ver docs/modules/auth.md
 │       │   └── <otros módulos>/models/   # solo modelos por ahora (spec 00)
