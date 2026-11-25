@@ -1,6 +1,31 @@
-.env
+
+# Archivos compilados de Python
 __pycache__/
 *.py[cod]
+
+# Entornos virtuales
 .venv/
+venv/
+env/
+
+# Caché de pruebas
 .pytest_cache/
+.tox/
+.nox/
+
+# Paquetes y distribuciones
 *.egg-info/
+dist/
+build/
+
+# Archivos de configuración local
+.env
+.env.*
+
+# Archivos de editores
+.vscode/
+.idea/
+
+# Archivos del sistema operativo
+.DS_Store
+Thumbs.db
