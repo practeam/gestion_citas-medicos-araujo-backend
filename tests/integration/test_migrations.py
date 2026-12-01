@@ -31,7 +31,7 @@ def test_upgrade_matches_models_and_downgrade_is_clean(alembic_config):
     with engine.connect() as connection:
         context = MigrationContext.configure(connection, opts={"compare_type": False})
         assert compare_metadata(context, Base.metadata) == []
-    assert len(set(inspect(engine).get_table_names()) - {"alembic_version"}) == 26
+    assert len(set(inspect(engine).get_table_names()) - {"alembic_version"}) == 27
 
     command.downgrade(config, "base")
     assert set(inspect(engine).get_table_names()) == {"alembic_version"}

@@ -4,6 +4,7 @@ import importlib
 
 MODEL_MODULES = [
     "agent.models.agent_job_model",
+    "agent.models.conversation_agent_context_model",
     "appointments.models.appointment_detail_model",
     "appointments.models.appointment_model",
     "clinics.models.clinic_model",
