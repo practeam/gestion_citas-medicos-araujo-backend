@@ -32,6 +32,9 @@ class ConversationResponse(BaseModel):
     external_contact_id: str | None
     last_message_at: datetime | None
     last_inbound_at: datetime | None
+    handler: str
+    handoff_requested_at: datetime | None
+    handoff_reason: str | None
     created_at: datetime
     updated_at: datetime
 
@@ -62,4 +65,7 @@ class InboxItem(BaseModel):
     last_inbound_at: datetime | None
     reply_window_open: bool
     reply_window_expires_at: datetime | None
+    handler: str
+    handoff_requested_at: datetime | None
+    handoff_reason: str | None
     last_message: InboxLastMessage | None

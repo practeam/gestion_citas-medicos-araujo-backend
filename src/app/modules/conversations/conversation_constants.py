@@ -5,6 +5,34 @@ from typing import Literal
 Channel = Literal["whatsapp"]
 ENABLED_CHANNELS = ("whatsapp",)
 
+# Responsable de la conversación (spec 29): un solo responsable a la vez.
+Handler = Literal["ai", "staff"]
+HANDLER_AI = "ai"
+HANDLER_STAFF = "staff"
+HANDLERS = (HANDLER_AI, HANDLER_STAFF)
+
+# Motivos de derivación a personal (spec 29 §6.4): lista cerrada.
+HANDOFF_USER_REQUESTED_HUMAN = "user_requested_human"
+HANDOFF_UNSUPPORTED_MEDIA = "unsupported_media"
+HANDOFF_OUT_OF_SCOPE = "out_of_scope"
+HANDOFF_MEDICAL_ADVICE = "medical_advice"
+HANDOFF_COMPLAINT = "complaint"
+HANDOFF_IDENTITY_UNVERIFIED = "identity_unverified"
+HANDOFF_AGENT_ERROR = "agent_error"
+HANDOFF_REPEATED_FAILURE = "repeated_failure"
+HANDOFF_OTHER = "other"
+HANDOFF_REASONS = (
+    HANDOFF_USER_REQUESTED_HUMAN,
+    HANDOFF_UNSUPPORTED_MEDIA,
+    HANDOFF_OUT_OF_SCOPE,
+    HANDOFF_MEDICAL_ADVICE,
+    HANDOFF_COMPLAINT,
+    HANDOFF_IDENTITY_UNVERIFIED,
+    HANDOFF_AGENT_ERROR,
+    HANDOFF_REPEATED_FAILURE,
+    HANDOFF_OTHER,
+)
+
 ConversationStatus = Literal["open", "closed"]
 STATUS_OPEN = "open"
 STATUS_CLOSED = "closed"

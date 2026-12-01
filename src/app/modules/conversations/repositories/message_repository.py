@@ -25,6 +25,31 @@ class MessageRepository:
             select(Message).where(Message.external_message_id == external_message_id)
         ).first()
 
+    def recent(self, conversation_id: int, limit: int) -> list[Message]:
+        """Los últimos `limit` mensajes de la conversación, en orden cronológico."""
+        rows = self._session.scalars(
+            select(Message)
+            .where(Message.conversation_id == conversation_id)
+            .order_by(Message.created_at.desc(), Message.id.desc())
+            .limit(limit)
+        ).all()
+        return list(reversed(rows))
+
+    def count_outbound_since(self, conversation_id: int, sender_type: str, since: datetime) -> int:
+        return (
+            self._session.scalar(
+                select(func.count())
+                .select_from(Message)
+                .where(
+                    Message.conversation_id == conversation_id,
+                    Message.direction == "outbound",
+                    Message.sender_type == sender_type,
+                    Message.created_at >= since,
+                )
+            )
+            or 0
+        )
+
     def add(self, message: Message) -> None:
         self._session.add(message)
         self._session.flush()
@@ -87,3 +112,17 @@ class MessageRepository:
         ordering = (Message.id.desc(),) if order == "desc" else (Message.id.asc(),)
         items = self._session.scalars(statement.order_by(*ordering).offset(offset).limit(limit)).all()
         return list(items), total
+
+    def has_inbound_after(self, conversation_id: int, message_id: int) -> bool:
+        return (
+            self._session.scalar(
+                select(
+                    exists().where(
+                        Message.conversation_id == conversation_id,
+                        Message.direction == "inbound",
+                        Message.id > message_id,
+                    )
+                )
+            )
+            or False
+        )

@@ -77,6 +77,8 @@ class ConversationRepository:
         window_start: datetime | None,
         before: tuple[datetime, int] | None,
         limit: int,
+        handler: str | None = None,
+        handoff_pending: bool = False,
     ) -> list[tuple[Conversation, Person, int | None, int | None]]:
         """Bandeja ordenada por actividad reciente (cursor `(last_message_at, id)`), `limit` filas.
 
@@ -111,6 +113,10 @@ class ConversationRepository:
             statement = statement.where(ConversationAssignment.staff_member_id == assigned_staff_member_id)
         if unassigned:
             statement = statement.where(ConversationAssignment.id.is_(None))
+        if handler is not None:
+            statement = statement.where(Conversation.handler == handler)
+        if handoff_pending:
+            statement = statement.where(Conversation.handoff_requested_at.is_not(None))
         if before is not None:
             ts, item_id = before
             statement = statement.where(
@@ -166,3 +172,16 @@ class ConversationRepository:
             statement.order_by(direction, Conversation.id).offset(offset).limit(limit)
         ).all()
         return list(items), total
+
+    def has_active_assignment(self, conversation_id: int) -> bool:
+        return (
+            self._session.scalar(
+                select(
+                    exists().where(
+                        ConversationAssignment.conversation_id == conversation_id,
+                        ConversationAssignment.ended_at.is_(None),
+                    )
+                )
+            )
+            or False
+        )

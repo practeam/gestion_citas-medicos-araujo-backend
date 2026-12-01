@@ -9,6 +9,10 @@ class ConversationPersonNotFoundError(UnprocessableEntityError):
     default_message = "La persona indicada no existe"
 
 
+class ConversationClosedError(ConflictError):
+    default_message = "No se puede cambiar el responsable de una conversación cerrada"
+
+
 class MessageNotFoundError(NotFoundError):
     default_message = "No se encontró el mensaje solicitado"
 

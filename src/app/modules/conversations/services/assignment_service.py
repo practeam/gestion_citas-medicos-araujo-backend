@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.modules.conversations.conversation_constants import STATUS_CLOSED
+from app.modules.conversations.conversation_constants import HANDLER_STAFF, STATUS_CLOSED
 from app.modules.conversations.conversation_exceptions import (
     AssignmentAlreadyEndedError,
     AssignmentConcurrencyError,
@@ -60,6 +60,7 @@ class AssignmentService:
 
         active = self._repository.get_active(conversation_id)
         if active is not None and active.staff_member_id == staff_member_id:
+            self._conversations.take_over_by_staff(conversation)
             return active, False  # repetir la asignación es idempotente
 
         try:
@@ -68,6 +69,10 @@ class AssignmentService:
                 self._repository.flush()
             assignment = ConversationAssignment(conversation_id=conversation_id, staff_member_id=staff_member_id)
             self._repository.add(assignment)
+            # Asignar fija el responsable en `staff` y da por atendida la derivación (spec 29 §7.2), en la misma transacción.
+            conversation.handler = HANDLER_STAFF
+            conversation.handoff_requested_at = None
+            conversation.handoff_reason = None
             self._session.commit()
         except IntegrityError as exc:
             # Otra solicitud creó la asignación activa a la vez: se revierte también el cierre de la anterior.

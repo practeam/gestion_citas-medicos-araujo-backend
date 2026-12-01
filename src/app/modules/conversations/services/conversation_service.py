@@ -8,6 +8,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.modules.conversations.conversation_constants import (
+    HANDLER_AI,
+    HANDLER_STAFF,
+    HANDLERS,
+    HANDOFF_REASONS,
     RECENT_WINDOW,
     SERVICE_WINDOW,
     STATUS_CLOSED,
@@ -15,6 +19,7 @@ from app.modules.conversations.conversation_constants import (
 )
 from app.modules.conversations.conversation_exceptions import (
     ConversationAlreadyOpenError,
+    ConversationClosedError,
     ConversationNotFoundError,
     ConversationPersonNotFoundError,
 )
@@ -73,6 +78,7 @@ class ConversationService:
             person_id=person_id,
             channel=channel,
             status=STATUS_OPEN,
+            handler=HANDLER_STAFF,  # las conversaciones creadas por el personal son manuales (spec 29 §5.2)
             # Si la persona tiene número de WhatsApp, la respuesta del contacto reutiliza esta conversación.
             external_contact_id=phone_digits(whatsapp_number(person)),
             last_message_at=now,
@@ -98,7 +104,11 @@ class ConversationService:
         return self.create(person_id, channel), True
 
     def get_or_open_for_contact(
-        self, channel: str, contact_ids: Sequence[str], display_name: str | None
+        self,
+        channel: str,
+        contact_ids: Sequence[str],
+        display_name: str | None,
+        initial_handler: str = HANDLER_STAFF,
     ) -> tuple[Conversation, bool]:
         """Conversación abierta del contacto identificado por el proveedor (webhook), creándola si falta.
 
@@ -116,6 +126,7 @@ class ConversationService:
             person_id=person_id,
             channel=channel,
             status=STATUS_OPEN,
+            handler=initial_handler,
             external_contact_id=contact_ids[0],
             last_message_at=utcnow(),
         )
@@ -169,6 +180,8 @@ class ConversationService:
         unassigned: bool,
         limit: int,
         cursor: str | None,
+        handler: str | None = None,
+        handoff_pending: bool = False,
     ) -> tuple[list[InboxEntry], str | None, bool]:
         """Bandeja de atención por actividad reciente, paginada por cursor.
 
@@ -178,8 +191,9 @@ class ConversationService:
         before = decode_cursor(cursor) if cursor else None
         window_start = None if before else utcnow() - RECENT_WINDOW
         rows = self._repository.inbox(
-            status, channel, assigned_staff_member_id, unassigned, window_start, before, limit + 1
-        )
+            status, channel, assigned_staff_member_id, unassigned, window_start, before, limit + 1,
+            handler, handoff_pending,
+        )  # fmt: skip
         rows, next_cursor, has_more = build_cursor_page(
             rows,
             limit,
@@ -226,6 +240,63 @@ class ConversationService:
             extra={"event": "conversation.status_changed", "conversation_id": conversation.id, "status": status},
         )
         return conversation
+
+    # --- responsable (spec 29) --------------------------------------------------------------------
+
+    def set_handler(self, conversation_id: int, handler: str) -> Conversation:
+        """Cambia el responsable. `staff` pausa la IA; `ai` termina la asignación activa y limpia la derivación.
+
+        Una conversación cerrada no puede cambiar de responsable. Repetir el valor actual no cambia nada.
+        """
+        if handler not in HANDLERS:
+            raise ValueError(handler)
+        conversation = self.get(conversation_id)
+        if conversation.status == STATUS_CLOSED:
+            raise ConversationClosedError()
+        if conversation.handler == handler and conversation.handoff_requested_at is None:
+            return conversation
+        if handler == HANDLER_AI:
+            self._repository.end_active_assignment(conversation.id, utcnow())
+        conversation.handler = handler
+        conversation.handoff_requested_at = None
+        conversation.handoff_reason = None
+        self._repository.add(conversation)
+        self._session.commit()
+        logger.info(
+            "Conversation handler changed",
+            extra={"event": "conversation.handler_changed", "conversation_id": conversation.id, "handler": handler},
+        )
+        return conversation
+
+    def request_handoff(self, conversation: Conversation, reason: str) -> Conversation:
+        """La IA pide ayuda humana: queda en `staff`, sin asignación y marcada como pendiente de atención."""
+        conversation.handler = HANDLER_STAFF
+        conversation.handoff_requested_at = utcnow()
+        conversation.handoff_reason = reason if reason in HANDOFF_REASONS else "other"
+        self._repository.add(conversation)
+        self._session.commit()
+        logger.info(
+            "Conversation handoff requested",
+            extra={
+                "event": "agent.handoff",
+                "conversation_id": conversation.id,
+                "handoff_reason": conversation.handoff_reason,
+            },
+        )
+        return conversation
+
+    def take_over_by_staff(self, conversation: Conversation) -> None:
+        """El personal atiende: la IA se pausa y la derivación pendiente (si la hay) se da por atendida.
+
+        No confirma la transacción si no hay nada que cambiar; si cambia algo, la confirma.
+        """
+        if conversation.handler == HANDLER_STAFF and conversation.handoff_requested_at is None:
+            return
+        conversation.handler = HANDLER_STAFF
+        conversation.handoff_requested_at = None
+        conversation.handoff_reason = None
+        self._repository.add(conversation)
+        self._session.commit()
 
     def touch_activity(self, conversation: Conversation, at: datetime, inbound: bool) -> None:
         """Avanza `last_message_at` (y `last_inbound_at` si lo envió el contacto); nunca retrocede.

@@ -67,9 +67,12 @@ class OutboundService:
         self._messages = MessageService(session)
         self._persons = PersonService(session)
 
-    def send_text(self, conversation_id: int, content: str) -> Message:
+    def send_text(self, conversation_id: int, content: str, sender_type: str = SENDER_STAFF) -> Message:
+        """Texto libre. `sender_type='ai'` lo usa el agente (spec 29); el resto de los envíos son del personal."""
         conversation, recipient = self._prepare(conversation_id, requires_window=True)
-        message = self._messages.create_outbound(conversation.id, content, SENDER_STAFF, MESSAGE_TYPE_TEXT)
+        message = self._messages.create_outbound(conversation.id, content, sender_type, MESSAGE_TYPE_TEXT)
+        if sender_type == SENDER_STAFF:
+            self._conversations.take_over_by_staff(conversation)
         return self._dispatch(message, lambda: self._client.send_text(recipient, content))
 
     def send_template(
@@ -78,6 +81,7 @@ class OutboundService:
         """Las plantillas aprobadas pueden enviarse fuera de la ventana de 24 h."""
         conversation, recipient = self._prepare(conversation_id, requires_window=False)
         message = self._messages.create_outbound(conversation.id, name, SENDER_STAFF, MESSAGE_TYPE_TEMPLATE)
+        self._conversations.take_over_by_staff(conversation)
         return self._dispatch(
             message, lambda: self._client.send_template(recipient, name, language_code, components)
         )
@@ -101,6 +105,7 @@ class OutboundService:
             kind,
             MediaInfo(mime_type=mime, file_name=display_name, file_size_bytes=len(content)),
         )
+        self._conversations.take_over_by_staff(conversation)
 
         def deliver() -> str:
             key = build_storage_key(conversation.id, message.id, kind, mime)

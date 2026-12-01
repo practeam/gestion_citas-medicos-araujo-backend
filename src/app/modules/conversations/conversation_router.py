@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Path, Query
 
 from app.modules.auth.auth_dependencies import get_current_user, require_permission
 from app.modules.auth.services.auth_service import AuthenticatedUser
-from app.modules.conversations.conversation_constants import Channel, ConversationStatus
+from app.modules.conversations.conversation_constants import Channel, ConversationStatus, Handler
 from app.modules.conversations.conversation_dependencies import get_conversation_service
 from app.modules.conversations.schemas.conversation_schemas import (
     ConversationCreateRequest,
@@ -107,6 +107,9 @@ def _inbox_item(entry: InboxEntry) -> InboxItem:
         last_inbound_at=conversation.last_inbound_at,
         reply_window_open=expires_at is not None,
         reply_window_expires_at=expires_at,
+        handler=conversation.handler,
+        handoff_requested_at=conversation.handoff_requested_at,
+        handoff_reason=conversation.handoff_reason,
         last_message=(
             InboxLastMessage(
                 id=entry.last_message.id,
@@ -141,6 +144,8 @@ def get_inbox(
     assignment: Literal["all", "unassigned", "mine"] = Query(
         default="all", description="`unassigned` sin responsable; `mine` asignadas al usuario autenticado"
     ),
+    handler: Handler | None = Query(default=None, description="Responsable: `ai` o `staff`"),
+    handoff_pending: bool = Query(default=False, description="Solo las derivaciones pendientes de atención humana"),
     user: AuthenticatedUser = Depends(get_current_user),
     service: ConversationService = Depends(get_conversation_service),
 ):
@@ -151,6 +156,8 @@ def get_inbox(
         unassigned=assignment == "unassigned",
         limit=paging.limit,
         cursor=paging.cursor,
+        handler=handler,
+        handoff_pending=handoff_pending,
     )
     page = CursorPage[InboxItem](
         items=[_inbox_item(entry) for entry in entries], next_cursor=next_cursor, has_more=has_more

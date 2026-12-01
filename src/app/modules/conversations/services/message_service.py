@@ -100,6 +100,13 @@ class MessageService:
         )
         return list(reversed(items)), next_cursor, has_more
 
+    def recent(self, conversation_id: int, limit: int) -> list[Message]:
+        """Últimos mensajes de la conversación en orden cronológico (contexto del agente)."""
+        return self._repository.recent(conversation_id, limit)
+
+    def count_outbound_since(self, conversation_id: int, sender_type: str, since: datetime) -> int:
+        return self._repository.count_outbound_since(conversation_id, sender_type, since)
+
     def find_by_external_id(self, external_message_id: str) -> Message | None:
         return self._repository.find_by_external_id(external_message_id)
 
@@ -258,3 +265,6 @@ class MessageService:
             extra={"event": "message.delivery_status_changed", "message_id": message.id, "delivery_status": new_status},
         )
         return message
+
+    def has_inbound_after(self, conversation_id: int, message_id: int) -> bool:
+        return self._repository.has_inbound_after(conversation_id, message_id)
