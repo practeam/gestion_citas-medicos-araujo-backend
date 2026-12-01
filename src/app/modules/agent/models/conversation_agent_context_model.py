@@ -20,6 +20,7 @@ class ConversationAgentContext(TimestampMixin, Base):
         CheckConstraint(f"identity_status IN ({_IDENTITY_LIST})", name="identity_status_valid"),
         CheckConstraint("verification_attempts >= 0", name="verification_attempts_non_negative"),
         CheckConstraint("bookings_today >= 0", name="bookings_today_non_negative"),
+        CheckConstraint("changes_today >= 0", name="changes_today_non_negative"),
     )
 
     id: Mapped[int] = mapped_column(Identity(always=False), primary_key=True)
@@ -33,3 +34,6 @@ class ConversationAgentContext(TimestampMixin, Base):
     # Tope de citas que el agente puede crear por conversación y día (spec 30 §10).
     bookings_day: Mapped[date | None] = mapped_column(Date)
     bookings_today: Mapped[int] = mapped_column(Integer, server_default="0")
+    # Tope de cancelaciones y reprogramaciones por conversación y día (spec 31 §7).
+    changes_day: Mapped[date | None] = mapped_column(Date)
+    changes_today: Mapped[int] = mapped_column(Integer, server_default="0")
