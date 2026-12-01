@@ -27,7 +27,7 @@ Las citas creadas por el agente quedan en estado **`pending`**. El personal las 
 
 ### Fuera de alcance (se derivan a personal)
 
-- **Cancelar o reprogramar** citas (v1 solo agenda y consulta). Se deriva con `out_of_scope`.
+- **Cancelar o reprogramar** citas: se resuelven en la **spec 31** (en esta spec se derivan con `out_of_scope`).
 - Cobros, pagos, presupuestos, facturación.
 - Consultar o modificar historial clínico, diagnósticos o tratamientos.
 - Dar consejo médico.

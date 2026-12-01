@@ -193,3 +193,14 @@ El diagrama de relaciones usa en `clinic` los nombres `nombre`, `zona_horaria` y
   - Las citas nacen `pending`. El personal agendable se define por rol/especialidad (`AGENT_BOOKABLE_*`) porque el modelo no relaciona procedimientos con personal; sin configuración no se ofrecen horarios.
   - Nuevo `SlotSearchService` en `availability` (aditivo).
 - **Consecuencias:** como los servicios de citas confirman por separado, un fallo al crear un detalle cancela la cita en lugar de revertirla. Solo DNI. Cancelar y reprogramar quedan para una fase posterior. Ver [agent.md](../modules/agent.md).
+
+## ADR-016: Cancelar y reprogramar por el agente editando la misma cita
+
+- **Estado:** aceptada (spec 31; el cambio de esquema fue autorizado por el responsable del proyecto).
+- **Contexto:** el paciente debe poder cancelar y mover sus citas por WhatsApp sin que se pierda historial ni se rompan los recordatorios.
+- **Decisión:**
+  - **Nada se elimina ni se crea:** cancelar usa `AppointmentService.set_status(cancelled)` y reprogramar usa `AppointmentService.update` sobre la misma cita (atómico: o se aplica completo o queda intacta). Se conserva el estado, también en citas `confirmed` (decisión del responsable).
+  - Referencias firmadas `appointment_ref` (HMAC, ligadas a conversación y paciente) para que el modelo no maneje IDs de citas; el tipo de token forma parte de la firma. `find_available_slots` acepta `reschedule_ref` y excluye la propia cita del cálculo de ocupación (`SlotSearchService`, aditivo).
+  - Anticipación mínima (`AGENT_CHANGE_MIN_NOTICE_MINUTES`, 60) y tope de cambios por conversación y día (columnas `changes_day`/`changes_today`, migración `0011`).
+  - Por defecto se reprograma con el mismo profesional (continuidad).
+- **Consecuencias:** una cita `confirmed` reprogramada queda confirmada sin revisión del personal y, si su recordatorio ya salió, no se vuelve a enviar. Sin campo para el motivo de cancelación ni notificación al personal (solo agenda, dashboard y logs). No se modificaron `AppointmentService`, `AppointmentDetailService` ni `ReminderService`. Ver [agent.md](../modules/agent.md).

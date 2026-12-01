@@ -122,7 +122,7 @@ Añadir un proveedor = una función `_build_<proveedor>` en `runtime/model_facto
 
 ## Agendamiento de citas (spec 30)
 
-El agente puede identificar al paciente, registrarlo, ofrecer horarios reales y agendar. Las citas se crean **siempre `pending`**: el personal las confirma. No cancela ni reprograma (deriva con `out_of_scope`).
+El agente puede identificar al paciente, registrarlo, ofrecer horarios reales y agendar. Las citas se crean **siempre `pending`**: el personal las confirma. Cancelar y reprogramar están en «Cancelar y reprogramar citas» (spec 31).
 
 ### Flujo
 
@@ -187,3 +187,49 @@ nombres y apellidos ────┘                                             
 ### Pruebas
 
 `tests/integration/test_agent_booking.py` (identificación, verificación, registro, horarios, agendamiento, límites, herramientas, privacidad y un caso de Strands con modelo falso) y `tests/unit/test_slot_token.py`.
+
+## Cancelar y reprogramar citas (spec 31)
+
+**Nada se elimina ni se crea:** cancelar solo cambia el estado de la cita a `cancelled`; reprogramar **edita la fecha y hora de la misma cita** (`AppointmentService.update`, atómico) y conserva su estado: una `pending` sigue `pending` y una `confirmed` sigue `confirmed`. Los procedimientos no cambian.
+
+### Flujo
+
+```
+list_my_appointments → elegir cita (appointment_ref) ─┬─ cancel_appointment(ref, user_confirmed)
+                                                      └─ día → find_available_slots(reschedule_ref=ref)
+                                                             → elegir horario (slot_id) → reschedule_appointment(ref, slot_id, user_confirmed)
+```
+
+### Herramientas
+
+| Herramienta | Qué hace |
+|---|---|
+| `list_my_appointments` | Ahora cada cita trae un `appointment_ref` firmado (sin IDs internos) |
+| `cancel_appointment` | Cambia el estado a `cancelled`. Códigos: `cancelled`, `already_cancelled` (idempotente), `confirmation_required`, `not_changeable`, `too_late`, `change_limit`, `ref_invalid`, `ref_expired`, `booking_failed` |
+| `reschedule_appointment` | Edita fecha y hora (y profesional si se amplió la búsqueda). Códigos: `rescheduled`, `slot_taken`, `slot_invalid`, `slot_expired`, `duplicate_appointment`, `too_soon`, `too_far`, más los de cancelar |
+| `find_available_slots` | Nuevos parámetros `reschedule_ref` (misma duración y procedimientos; la propia cita no ocupa su hueco) y `any_professional` (por defecto se busca con el mismo profesional) |
+
+### Seguridad
+
+- Exigen identidad `verified` y confirmación explícita (`user_confirmed`), como agendar.
+- **`appointment_ref` firmado** (HMAC, vence con `AGENT_SLOT_TTL_MINUTES`, ligado a conversación y paciente). El modelo nunca maneja IDs de citas. Los tokens de horario (`slot_id`) y de cita (`appointment_ref`) llevan su tipo dentro de la firma: no son intercambiables. Un `slot_id` emitido para reprogramar solo sirve en `reschedule_appointment`, para esa cita, y no en `book_appointment`.
+- Se revalida en código al ejecutar: la cita es del paciente, está `pending`/`confirmed`, empieza en el futuro y cumple la anticipación mínima.
+- El motivo de cancelación **no se guarda** (no hay campo en `appointment`) ni se registra: el log solo indica si hubo motivo.
+
+### Políticas (configurables)
+
+| Regla | Variable | Defecto |
+|---|---|---|
+| Anticipación mínima para cancelar o reprogramar | `AGENT_CHANGE_MIN_NOTICE_MINUTES` | 60 (menos → `too_late` y deriva a personal) |
+| Cambios por conversación y día | `AGENT_MAX_CHANGES_PER_DAY` | 3 (`conversation_agent_context.changes_today`) |
+
+El horario nuevo sigue las reglas de la spec 30 (anticipación mínima, horizonte, una cita por día), excluyendo la propia cita.
+
+### Efectos sobre otros módulos
+
+- **Recordatorios (spec 28):** el recordatorio pendiente de una cita cancelada se marca `skipped` (el worker revalida al enviar). Una cita reprogramada conserva su recordatorio: si aún no salió, se arma con la fecha y hora vigentes; si ya se envió con el horario anterior, no se vuelve a enviar (un recordatorio por cita).
+- **Personal:** no hay notificación. El cambio se ve en la agenda y el dashboard y en los logs `agent.appointment_cancelled` y `agent.appointment_rescheduled` (con `appointment_id` y `conversation_id`). Una cita `confirmed` reprogramada sigue `confirmed` sin revisión del personal.
+
+### Pruebas
+
+`tests/integration/test_agent_changes.py` (cancelar, reprogramar, seguridad de tokens, límites, recordatorios, herramientas y privacidad) y los casos de `appointment_ref` en `tests/unit/test_slot_token.py`.
