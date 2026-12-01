@@ -50,6 +50,9 @@ class PersonService:
             raise PersonNotFoundError()
         return person
 
+    def find_by_document(self, document_type: str, document_number: str) -> Person | None:
+        return self._repository.find_by_document(document_type, document_number)
+
     def find_by_phone(self, phones: list[str]) -> Person | None:
         """Búsqueda exacta (p. ej. el de un contacto de mensajería); prioriza `phone_whatsapp` sobre `phone`."""
         return self._repository.find_by_phone(phones)

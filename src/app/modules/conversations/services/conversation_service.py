@@ -241,6 +241,21 @@ class ConversationService:
         )
         return conversation
 
+    def relink_person(self, conversation_id: int, person_id: int) -> Conversation:
+        """Pasa la conversación a la persona real del contacto (spec 30 §8), p. ej. tras verificarlo por su número."""
+        conversation = self.get(conversation_id)
+        if conversation.person_id == person_id:
+            return conversation
+        self._ensure_person(person_id)
+        conversation.person_id = person_id
+        self._repository.add(conversation)
+        self._session.commit()
+        logger.info(
+            "Conversation relinked to person",
+            extra={"event": "conversation.person_relinked", "conversation_id": conversation.id},
+        )
+        return conversation
+
     # --- responsable (spec 29) --------------------------------------------------------------------
 
     def set_handler(self, conversation_id: int, handler: str) -> Conversation:

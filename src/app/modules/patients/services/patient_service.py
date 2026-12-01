@@ -46,6 +46,9 @@ class PatientService:
         logger.info("Patient created", extra={"event": "patient.created", "patient_id": patient.id})
         return patient, person
 
+    def find_by_person_id(self, person_id: int) -> Patient | None:
+        return self._repository.find_by_person_id(person_id)
+
     def get(self, patient_id: int) -> tuple[Patient, Person]:
         found = self._repository.get_with_person(patient_id)
         if found is None:
