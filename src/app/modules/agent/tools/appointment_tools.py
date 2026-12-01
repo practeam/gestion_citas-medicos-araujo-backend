@@ -129,7 +129,12 @@ def build_appointment_tools(runtime: ToolRuntime) -> list[Any]:
 
     @tool
     def find_available_slots(
-        date_from: str, date_to: str = "", part_of_day: str = "any", procedure_ids: list[int] | None = None
+        date_from: str,
+        date_to: str = "",
+        part_of_day: str = "any",
+        procedure_ids: list[int] | None = None,
+        reschedule_ref: str = "",
+        any_professional: bool = False,
     ) -> str:
         """Busca horarios libres reales (hasta 5 opciones). Nunca inventes horarios: usa solo estos.
 
@@ -138,10 +143,14 @@ def build_appointment_tools(runtime: ToolRuntime) -> list[Any]:
             date_to: Último día a buscar, AAAA-MM-DD (opcional; por defecto el mismo día).
             part_of_day: morning (mañana), afternoon (tarde), evening (noche) o any.
             procedure_ids: Identificadores de procedimientos (de list_procedures) si el usuario eligió alguno.
+            reschedule_ref: appointment_ref de la cita que se quiere reprogramar (solo al reprogramar).
+            any_professional: True para buscar con cualquier profesional en lugar del mismo de la cita (solo al reprogramar).
         """
         return _run(
             runtime, "find_available_slots",
-            lambda s: BookingService(s, settings).find_slots(conversation_id, date_from, date_to, part_of_day, procedure_ids),
+            lambda s: BookingService(s, settings).find_slots(
+                conversation_id, date_from, date_to, part_of_day, procedure_ids, reschedule_ref, any_professional
+            ),
         )  # fmt: skip
 
     @tool
@@ -159,11 +168,40 @@ def build_appointment_tools(runtime: ToolRuntime) -> list[Any]:
         )  # fmt: skip
 
     @tool
+    def cancel_appointment(appointment_ref: str, user_confirmed: bool, reason: str = "") -> str:
+        """Cancela una cita del paciente (solo cambia su estado a cancelada). Solo tras la confirmación explícita del usuario.
+
+        Args:
+            appointment_ref: El appointment_ref exacto de la cita elegida (de list_my_appointments), sin cambios.
+            user_confirmed: True únicamente si el usuario confirmó explícitamente que quiere cancelarla.
+            reason: Motivo de la cancelación con las palabras del usuario (opcional).
+        """
+        return _run(
+            runtime, "cancel_appointment",
+            lambda s: BookingService(s, settings).cancel(conversation_id, appointment_ref, user_confirmed, reason),
+        )  # fmt: skip
+
+    @tool
+    def reschedule_appointment(appointment_ref: str, slot_id: str, user_confirmed: bool) -> str:
+        """Cambia la fecha y hora de una cita existente (la misma cita). Solo tras la confirmación explícita del usuario.
+
+        Args:
+            appointment_ref: El appointment_ref exacto de la cita a mover (de list_my_appointments).
+            slot_id: El slot_id exacto del nuevo horario elegido, obtenido con find_available_slots usando esa misma cita en reschedule_ref.
+            user_confirmed: True únicamente si el usuario confirmó explícitamente el cambio.
+        """
+        return _run(
+            runtime, "reschedule_appointment",
+            lambda s: BookingService(s, settings).reschedule(conversation_id, appointment_ref, slot_id, user_confirmed),
+        )  # fmt: skip
+
+    @tool
     def list_my_appointments() -> str:
-        """Lista las próximas citas del paciente identificado."""
+        """Lista las próximas citas del paciente identificado, cada una con su appointment_ref."""
         return _run(runtime, "list_my_appointments", lambda s: BookingService(s, settings).list_appointments(conversation_id))
 
     return [
         get_clinic_info, list_procedures, identify_patient, verify_patient_birth_date,
         register_patient, find_available_slots, book_appointment, list_my_appointments,
+        cancel_appointment, reschedule_appointment,
     ]  # fmt: skip

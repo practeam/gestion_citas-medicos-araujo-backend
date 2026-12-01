@@ -55,3 +55,47 @@ def test_a_token_from_another_conversation_is_rejected():
 def test_an_expired_token_is_reported_as_expired():
     with pytest.raises(SlotTokenExpiredError):
         decode_slot(SECRET, encode_slot(SECRET, payload()), 7, now=NOW + timedelta(minutes=16))
+
+
+# --- appointment_ref (spec 31) ----------------------------------------------------------------------
+
+
+def ref(**overrides):
+    from app.modules.agent.services.slot_token import AppointmentRefPayload
+
+    values = {"conversation_id": 7, "patient_id": 3, "appointment_id": 11, "starts_at": NOW + timedelta(days=2), "expires_at": NOW + timedelta(minutes=15)}
+    values.update(overrides)
+    return AppointmentRefPayload(**values)
+
+
+def test_appointment_ref_round_trip():
+    from app.modules.agent.services.slot_token import decode_ref, encode_ref
+
+    assert decode_ref(SECRET, encode_ref(SECRET, ref()), 7, now=NOW) == ref()
+
+
+def test_slot_tokens_and_appointment_refs_are_not_interchangeable():
+    from app.modules.agent.services.slot_token import decode_ref, encode_ref
+
+    with pytest.raises(SlotTokenError):
+        decode_ref(SECRET, encode_slot(SECRET, payload()), 7, now=NOW)
+    with pytest.raises(SlotTokenError):
+        decode_slot(SECRET, encode_ref(SECRET, ref()), 7, now=NOW)
+
+
+def test_appointment_ref_rejects_other_conversations_tampering_and_expiry():
+    from app.modules.agent.services.slot_token import decode_ref, encode_ref
+
+    token = encode_ref(SECRET, ref())
+    with pytest.raises(SlotTokenError):
+        decode_ref(SECRET, token, 8, now=NOW)
+    with pytest.raises(SlotTokenError):
+        decode_ref(SECRET, token[:-2] + "AA", 7, now=NOW)
+    with pytest.raises(SlotTokenExpiredError):
+        decode_ref(SECRET, token, 7, now=NOW + timedelta(minutes=16))
+
+
+def test_a_reschedule_slot_carries_its_appointment():
+    token = encode_slot(SECRET, payload(appointment_id=11))
+    assert decode_slot(SECRET, token, 7, now=NOW).appointment_id == 11
+    assert decode_slot(SECRET, encode_slot(SECRET, payload()), 7, now=NOW).appointment_id == 0

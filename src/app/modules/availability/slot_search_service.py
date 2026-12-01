@@ -40,6 +40,7 @@ class SlotSearchService:
         window_end: datetime,
         duration_minutes: int,
         step_minutes: int,
+        exclude_appointment_id: int | None = None,
     ) -> list[Slot]:
         """Inicios posibles cada `step_minutes` (alineados a la hora local) cuya duración completa cabe en un hueco libre."""
         window_start, window_end = window_start.astimezone(UTC), window_end.astimezone(UTC)
@@ -48,7 +49,7 @@ class SlotSearchService:
         for staff_id in staff_member_ids:
             free = subtract_intervals(
                 self._availability.effective_staff_intervals(staff_id, window_start, window_end),
-                self._busy_intervals(staff_id, window_start, window_end),
+                self._busy_intervals(staff_id, window_start, window_end, exclude_appointment_id),
             )
             for interval in free:
                 start = self._align_up(max(interval.start, window_start), step_minutes)
@@ -57,21 +58,26 @@ class SlotSearchService:
                     start += timedelta(minutes=step_minutes)
         return sorted(slots, key=lambda slot: (slot.starts_at, slot.staff_member_id))
 
-    def appointments_on_day(self, staff_member_id: int, day_start: datetime, day_end: datetime) -> int:
+    def appointments_on_day(
+        self, staff_member_id: int, day_start: datetime, day_end: datetime, exclude_appointment_id: int | None = None
+    ) -> int:
         """Citas que bloquean agenda ese día (sirve para repartir entre profesionales)."""
-        return len(self._busy_intervals(staff_member_id, day_start, day_end))
+        return len(self._busy_intervals(staff_member_id, day_start, day_end, exclude_appointment_id))
 
     # ------------------------------------------------------------------------------------------
 
-    def _busy_intervals(self, staff_member_id: int, start: datetime, end: datetime) -> list[Interval]:
-        rows = self._session.execute(
-            select(Appointment.starts_at, Appointment.ends_at).where(
-                Appointment.staff_member_id == staff_member_id,
-                Appointment.status.in_(BLOCKING_STATUSES),
-                Appointment.starts_at < end,
-                Appointment.ends_at > start,
-            )
-        ).all()
+    def _busy_intervals(
+        self, staff_member_id: int, start: datetime, end: datetime, exclude_appointment_id: int | None = None
+    ) -> list[Interval]:
+        statement = select(Appointment.starts_at, Appointment.ends_at).where(
+            Appointment.staff_member_id == staff_member_id,
+            Appointment.status.in_(BLOCKING_STATUSES),
+            Appointment.starts_at < end,
+            Appointment.ends_at > start,
+        )
+        if exclude_appointment_id is not None:  # al reprogramar, la propia cita no ocupa su hueco
+            statement = statement.where(Appointment.id != exclude_appointment_id)
+        rows = self._session.execute(statement).all()
         return [Interval(row[0], row[1]) for row in rows]
 
     def _align_up(self, moment: datetime, step_minutes: int) -> datetime:

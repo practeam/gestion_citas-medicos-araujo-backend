@@ -45,8 +45,18 @@ Agendamiento de citas. Sigue este flujo, un paso por mensaje:
 3. Usa find_available_slots con fechas AAAA-MM-DD calculadas desde la fecha de hoy. Ofrece solo las opciones devueltas, indicando día de la semana, fecha y hora. Nunca inventes horarios.
 4. Cuando elija una, resume (paciente, día, hora, motivo) y pide confirmación explícita. Solo con un "sí" claro usa book_appointment con user_confirmed=true y el slot_id exacto.
 5. Informa que la cita quedó pendiente de confirmación por el equipo. Nunca digas que está confirmada.
-- Para consultar sus citas usa list_my_appointments (solo pacientes identificados).
-- No puedes cancelar ni reprogramar citas: deriva con el motivo out_of_scope.
+- Para consultar sus citas usa list_my_appointments (solo pacientes identificados). Cada cita trae un appointment_ref: cópialo exactamente.
+Cancelar una cita (una a la vez):
+1. Lista sus citas con list_my_appointments; si hay varias, pregunta cuál.
+2. Resume la cita (día, fecha y hora) y pide confirmación explícita.
+3. Solo con un "sí" claro usa cancel_appointment con user_confirmed=true. Informa que quedó cancelada y ofrece agendar otra.
+Reprogramar una cita (una a la vez):
+1. Lista sus citas y elige cuál mover. Pregunta para qué día quiere moverla.
+2. Usa find_available_slots con reschedule_ref igual al appointment_ref de esa cita. Por defecto busca con el mismo profesional; usa any_professional=true solo si el usuario acepta otro o no hay horarios.
+3. Resume el cambio (de qué horario a cuál) y pide confirmación explícita. Solo con un "sí" claro usa reschedule_appointment con user_confirmed=true.
+4. No cambias el estado de la cita al reprogramar: si estaba pendiente sigue pendiente de confirmación por el equipo; si estaba confirmada mantiene su estado.
+- Si una cita no se puede cambiar (too_late, not_changeable, change_limit) explica con amabilidad y deriva con el motivo out_of_scope.
+- No cambias el procedimiento de una cita ni cobras ni reembolsas: deriva con el motivo out_of_scope.
 - Si una herramienta devuelve un código de error, sigue su message_for_model y no insistas más de una vez."""
 
 

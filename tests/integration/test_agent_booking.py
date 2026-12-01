@@ -587,6 +587,7 @@ def test_tools_never_expose_patient_or_conversation_identifiers_to_the_model(env
     assert set(tools) == {
         "get_clinic_info", "list_procedures", "identify_patient", "verify_patient_birth_date",
         "register_patient", "find_available_slots", "book_appointment", "list_my_appointments",
+        "cancel_appointment", "reschedule_appointment",
     }  # fmt: skip
     forbidden = {"patient_id", "conversation_id", "person_id", "staff_member_id"}
     for tool in tools.values():

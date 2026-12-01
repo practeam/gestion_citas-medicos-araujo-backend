@@ -83,6 +83,9 @@ class Settings(BaseSettings):
     agent_slot_ttl_minutes: int = Field(default=15, gt=0)
     agent_slot_search_days: int = Field(default=7, gt=0)
     agent_max_verification_attempts: int = Field(default=3, gt=0)
+    # Cancelar y reprogramar por WhatsApp (spec 31).
+    agent_change_min_notice_minutes: int = Field(default=60, ge=0)
+    agent_max_changes_per_day: int = Field(default=3, gt=0)
 
     # Cloudflare R2 (compatible con S3). Bucket privado: los archivos solo se sirven a través del backend.
     r2_account_id: str = ""

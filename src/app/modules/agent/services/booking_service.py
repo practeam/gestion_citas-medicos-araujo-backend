@@ -19,10 +19,13 @@ from app.modules.agent.models.conversation_agent_context_model import Conversati
 from app.modules.agent.repositories.bookable_staff_repository import BookableStaffRepository
 from app.modules.agent.services.agent_context_service import AgentContextService
 from app.modules.agent.services.slot_token import (
+    AppointmentRefPayload,
     SlotPayload,
     SlotTokenError,
     SlotTokenExpiredError,
+    decode_ref,
     decode_slot,
+    encode_ref,
     encode_slot,
 )
 from app.modules.agent.services.tool_result import ToolResult, failure, local_parts, success
@@ -33,9 +36,13 @@ from app.modules.appointments.appointment_constants import (
     STATUS_PENDING,
 )
 from app.modules.appointments.appointment_exceptions import (
+    AppointmentInvalidTransitionError,
+    AppointmentNotEditableError,
+    AppointmentNotFoundError,
     AppointmentOutsideAvailabilityError,
     AppointmentOverlapError,
 )
+from app.modules.appointments.models.appointment_model import Appointment
 from app.modules.appointments.services.appointment_detail_service import AppointmentDetailService
 from app.modules.appointments.services.appointment_service import AppointmentService
 from app.modules.availability.slot_search_service import Slot, SlotSearchService
@@ -109,6 +116,8 @@ class BookingService:
         date_to: str = "",
         part_of_day: str = "any",
         procedure_ids: list[int] | None = None,
+        reschedule_ref: str = "",
+        any_professional: bool = False,
     ) -> ToolResult:
         context = self._context.get(conversation_id)
         if part_of_day not in PARTS_OF_DAY:
@@ -123,10 +132,27 @@ class BookingService:
         if (last - first).days + 1 > self._settings.agent_slot_search_days:
             return failure("range_too_large", f"Busca como máximo {self._settings.agent_slot_search_days} días a la vez.")
 
-        durations = self._duration(procedure_ids or [])
-        if isinstance(durations, ToolResult):
-            return durations
-        minutes, names = durations
+        target: Appointment | None = None
+        if (reschedule_ref or "").strip():
+            # Reprogramar (spec 31): misma duración y procedimientos que la cita; la propia cita no ocupa su hueco.
+            blocked = self._require_verified_patient(context)
+            if blocked is not None:
+                return blocked
+            resolved = self._resolve(conversation_id, context, reschedule_ref)
+            if isinstance(resolved, ToolResult):
+                return resolved
+            refused = self._check_changeable(resolved)
+            if refused is not None:
+                return refused
+            target = resolved
+            minutes = int((target.ends_at - target.starts_at).total_seconds() // 60)
+            procedure_ids = [detail.procedure_id for detail in self._details.list(target.id)]
+            names = self._procedure_names(tuple(procedure_ids))
+        else:
+            durations = self._duration(procedure_ids or [])
+            if isinstance(durations, ToolResult):
+                return durations
+            minutes, names = durations
 
         now = datetime.now(timezone.utc)
         earliest = now + timedelta(minutes=self._settings.agent_min_lead_minutes)
@@ -137,10 +163,13 @@ class BookingService:
             return failure("date_out_of_range", "Esa fecha no está disponible para agendar por este medio.")
 
         staff_ids = self._bookable_staff()
+        if target is not None and not any_professional and target.staff_member_id in staff_ids:
+            staff_ids = [target.staff_member_id]  # continuidad: el mismo profesional salvo que se amplíe
         if not staff_ids:
             return failure("no_slots", "No hay horarios para ofrecer por este medio. Ofrece derivar a una persona del equipo.")
-        found = self._slots.find_free_slots(staff_ids, start, end, minutes, self._settings.agent_slot_step_minutes)
-        chosen = self._select(self._filter_part_of_day(found, part_of_day))
+        exclude = target.id if target is not None else None
+        found = self._slots.find_free_slots(staff_ids, start, end, minutes, self._settings.agent_slot_step_minutes, exclude)
+        chosen = self._select(self._filter_part_of_day(found, part_of_day), exclude)
         if not chosen:
             return failure("no_slots", "No hay horarios libres en ese rango. Ofrece otro día o derivar a una persona del equipo.")
 
@@ -152,11 +181,15 @@ class BookingService:
                 SlotPayload(
                     conversation_id, context.patient_id or 0, slot.staff_member_id,
                     slot.starts_at, slot.ends_at, tuple(procedure_ids or []), expires,
+                    appointment_id=target.id if target is not None else 0,
                 ),
             )  # fmt: skip
             options.append({"slot_id": token, **local_parts(slot.starts_at, self._tz)})
         return success(
-            hint="Ofrece estas opciones con día y hora. Copia el slot_id exactamente al agendar.",
+            hint=(
+                "Ofrece estas opciones con día y hora. Copia el slot_id exactamente al "
+                + ("reprogramar." if target is not None else "agendar.")
+            ),
             slots=options,
             duration_minutes=minutes,
             procedures=names,
@@ -178,8 +211,8 @@ class BookingService:
             return failure("slot_expired", "El horario venció. Busca horarios de nuevo.")
         except SlotTokenError:
             return failure("slot_invalid", "Ese horario no es válido. Busca horarios y usa un slot_id recibido.")
-        if slot.patient_id not in (0, patient_id):
-            return failure("slot_invalid", "Ese horario no es válido para este paciente. Busca horarios de nuevo.")
+        if slot.patient_id not in (0, patient_id) or slot.appointment_id:
+            return failure("slot_invalid", "Ese horario no es válido para agendar. Busca horarios de nuevo.")
 
         summary = {**local_parts(slot.starts_at, self._tz), "procedures": self._procedure_names(slot.procedure_ids)}
         if not user_confirmed:
@@ -218,9 +251,173 @@ class BookingService:
         upcoming = self._upcoming(context.patient_id)[:MAX_OPTIONS]
         if not upcoming:
             return success("none", "El paciente no tiene citas próximas.", appointments=[])
+        expires = datetime.now(timezone.utc) + timedelta(minutes=self._settings.agent_slot_ttl_minutes)
         return success(
-            appointments=[{**local_parts(a.starts_at, self._tz), "status": STATUS_LABELS[a.status]} for a in upcoming]
+            hint="Para cancelar o reprogramar usa el appointment_ref de la cita elegida, copiado exactamente.",
+            appointments=[
+                {
+                    **local_parts(a.starts_at, self._tz),
+                    "status": STATUS_LABELS[a.status],
+                    "appointment_ref": encode_ref(
+                        self._settings.jwt_secret_key,
+                        AppointmentRefPayload(conversation_id, context.patient_id, a.id, a.starts_at, expires),
+                    ),
+                }
+                for a in upcoming
+            ],
         )
+
+
+    # --- cancelar y reprogramar (spec 31) ---------------------------------------------------------
+
+    def cancel(self, conversation_id: int, appointment_ref: str, user_confirmed: bool = False, reason: str = "") -> ToolResult:
+        """Cancelar solo cambia el estado a `cancelled`: no se elimina nada."""
+        context = self._context.get(conversation_id)
+        blocked = self._require_verified_patient(context)
+        if blocked is not None:
+            return blocked
+        found = self._resolve(conversation_id, context, appointment_ref)
+        if isinstance(found, ToolResult):
+            return found
+        if found.status == STATUS_CANCELLED:
+            return success("already_cancelled", "La cita ya estaba cancelada. Confírmalo al usuario y ofrece agendar otra.")
+        refused = self._check_changeable(found) or self._check_change_limit(context)
+        if refused is not None:
+            return refused
+
+        summary = {**local_parts(found.starts_at, self._tz), "status": STATUS_LABELS[found.status]}
+        if not user_confirmed:
+            return failure("confirmation_required", "Resume la cita y pide confirmación explícita antes de cancelarla.", **summary)
+        try:
+            self._appointments.set_status(found.id, STATUS_CANCELLED)
+        except AppointmentInvalidTransitionError:  # el personal la completó o canceló entretanto
+            self._session.rollback()
+            return failure("not_changeable", "La cita ya no se puede cancelar por este medio. Deriva a una persona del equipo.")
+        except AppError:
+            self._session.rollback()
+            return failure("booking_failed", "No se pudo cancelar. Deriva a una persona del equipo con el motivo other.")
+        self._count_change(context)
+        logger.info(
+            "Appointment cancelled by the agent",
+            extra={
+                "event": "agent.appointment_cancelled", "conversation_id": conversation_id,
+                "appointment_id": found.id, "has_reason": bool((reason or "").strip()),
+            },
+        )  # fmt: skip
+        return success("cancelled", "Confirma que la cita quedó cancelada y ofrece agendar otra si lo desea.", **summary)
+
+    def reschedule(self, conversation_id: int, appointment_ref: str, slot_id: str, user_confirmed: bool = False) -> ToolResult:
+        """Reprogramar edita la fecha y hora de la misma cita: mismo registro, mismo estado, mismos detalles."""
+        context = self._context.get(conversation_id)
+        blocked = self._require_verified_patient(context)
+        if blocked is not None:
+            return blocked
+        patient_id = context.patient_id
+        assert patient_id is not None
+        found = self._resolve(conversation_id, context, appointment_ref)
+        if isinstance(found, ToolResult):
+            return found
+        refused = self._check_changeable(found) or self._check_change_limit(context)
+        if refused is not None:
+            return refused
+
+        try:
+            slot = decode_slot(self._settings.jwt_secret_key, slot_id, conversation_id)
+        except SlotTokenExpiredError:
+            return failure("slot_expired", "El horario venció. Busca horarios de nuevo con la cita a reprogramar.")
+        except SlotTokenError:
+            return failure("slot_invalid", "Ese horario no es válido. Busca horarios de nuevo con la cita a reprogramar.")
+        if slot.patient_id != patient_id or slot.appointment_id != found.id:
+            return failure("slot_invalid", "Ese horario no corresponde a esta cita. Busca horarios de nuevo.")
+
+        summary = {"from": local_parts(found.starts_at, self._tz), "to": local_parts(slot.starts_at, self._tz)}
+        if slot.starts_at == found.starts_at and slot.staff_member_id == found.staff_member_id:
+            return success("rescheduled", "La cita ya estaba en ese horario.", status=STATUS_LABELS[found.status], **summary)
+        window = self._check_window(slot.starts_at)
+        if window is not None:
+            return window
+        day = slot.starts_at.astimezone(self._tz).date()
+        if any(a.id != found.id and a.starts_at.astimezone(self._tz).date() == day for a in self._upcoming(patient_id)):
+            return failure("duplicate_appointment", "El paciente ya tiene otra cita ese día. Ofrece otro día.")
+        if not user_confirmed:
+            return failure("confirmation_required", "Resume el cambio (de qué horario a cuál) y pide confirmación explícita.", **summary)
+
+        changes: dict = {"starts_at": slot.starts_at, "ends_at": slot.ends_at}
+        if slot.staff_member_id != found.staff_member_id:
+            changes["staff_member_id"] = slot.staff_member_id
+        try:
+            updated = self._appointments.update(found.id, changes)
+        except (AppointmentOverlapError, AppointmentOutsideAvailabilityError):
+            self._session.rollback()
+            return failure("slot_taken", "Ese horario ya no está disponible. Busca horarios de nuevo; la cita sigue como estaba.")
+        except AppointmentNotEditableError:
+            self._session.rollback()
+            return failure("not_changeable", "La cita ya no se puede reprogramar por este medio. Deriva a una persona del equipo.")
+        except AppError:
+            self._session.rollback()
+            return failure("booking_failed", "No se pudo reprogramar; la cita sigue como estaba. Deriva con el motivo other.")
+        self._count_change(context)
+        logger.info(
+            "Appointment rescheduled by the agent",
+            extra={"event": "agent.appointment_rescheduled", "conversation_id": conversation_id, "appointment_id": found.id},
+        )
+        hint = (
+            "Confirma el nuevo horario. La cita sigue pendiente de confirmación por el equipo."
+            if updated.status == STATUS_PENDING
+            else "Confirma el nuevo horario. La cita mantiene su estado."
+        )
+        return success("rescheduled", hint, status=STATUS_LABELS[updated.status], **summary)
+
+    # --- referencias y políticas de cambio ------------------------------------------------------
+
+    def _resolve(self, conversation_id: int, context: ConversationAgentContext, appointment_ref: str) -> Appointment | ToolResult:
+        """La cita del `appointment_ref`, solo si es de este paciente y de esta conversación."""
+        try:
+            payload = decode_ref(self._settings.jwt_secret_key, appointment_ref, conversation_id)
+        except SlotTokenExpiredError:
+            return failure("ref_expired", "La referencia venció. Vuelve a listar sus citas.")
+        except SlotTokenError:
+            return failure("ref_invalid", "Esa referencia no es válida. Lista sus citas y usa un appointment_ref recibido.")
+        if payload.patient_id != context.patient_id:
+            return failure("ref_invalid", "Esa referencia no es válida. Lista sus citas de nuevo.")
+        try:
+            appointment = self._appointments.get(payload.appointment_id)
+        except AppointmentNotFoundError:
+            return failure("ref_invalid", "Esa referencia no es válida. Lista sus citas de nuevo.")
+        if appointment.patient_id != context.patient_id:
+            return failure("ref_invalid", "Esa referencia no es válida. Lista sus citas de nuevo.")
+        return appointment
+
+    def _check_changeable(self, appointment: Appointment) -> ToolResult | None:
+        if appointment.status not in BLOCKING_STATUSES:
+            return failure("not_changeable", "Esa cita ya no se puede cambiar por este medio. Explica y deriva a una persona del equipo.")
+        now = datetime.now(timezone.utc)
+        if appointment.starts_at <= now:
+            return failure("not_changeable", "Esa cita ya comenzó. Explica y deriva a una persona del equipo.")
+        if appointment.starts_at < now + timedelta(minutes=self._settings.agent_change_min_notice_minutes):
+            return failure("too_late", "Falta muy poco para la cita. Explica con amabilidad y deriva a una persona del equipo.")
+        return None
+
+    def _check_window(self, starts_at: datetime) -> ToolResult | None:
+        now = datetime.now(timezone.utc)
+        if starts_at < now + timedelta(minutes=self._settings.agent_min_lead_minutes):
+            return failure("too_soon", "Ese horario ya no admite agendamiento. Ofrece uno más adelante.")
+        if starts_at > now + timedelta(days=self._settings.agent_max_advance_days):
+            return failure("too_far", "Ese horario queda demasiado lejos. Ofrece uno más cercano.")
+        return None
+
+    def _check_change_limit(self, context: ConversationAgentContext) -> ToolResult | None:
+        today = datetime.now(self._tz).date()
+        if context.changes_day == today and context.changes_today >= self._settings.agent_max_changes_per_day:
+            return failure("change_limit", "Se alcanzó el máximo de cambios por este medio hoy. Deriva con el motivo out_of_scope.")
+        return None
+
+    def _count_change(self, context: ConversationAgentContext) -> None:
+        today = datetime.now(self._tz).date()
+        if context.changes_day != today:
+            context.changes_day, context.changes_today = today, 0
+        context.changes_today += 1
+        self._context.save(context)
 
     # --- reglas ---------------------------------------------------------------------------------
 
@@ -230,11 +427,9 @@ class BookingService:
         return None
 
     def _check_rules(self, context: ConversationAgentContext, patient_id: int, slot: SlotPayload) -> ToolResult | None:
-        now = datetime.now(timezone.utc)
-        if slot.starts_at < now + timedelta(minutes=self._settings.agent_min_lead_minutes):
-            return failure("too_soon", "Ese horario ya no admite agendamiento. Ofrece uno más adelante.")
-        if slot.starts_at > now + timedelta(days=self._settings.agent_max_advance_days):
-            return failure("too_far", "Ese horario queda demasiado lejos. Ofrece uno más cercano.")
+        window = self._check_window(slot.starts_at)
+        if window is not None:
+            return window
         today = datetime.now(self._tz).date()
         if context.bookings_day == today and context.bookings_today >= self._settings.agent_max_bookings_per_day:
             return failure("daily_limit", "Se alcanzó el máximo de citas por este medio hoy. Deriva con el motivo out_of_scope.")
@@ -312,7 +507,7 @@ class BookingService:
         low, high = PARTS_OF_DAY[part]
         return [slot for slot in slots if low <= slot.starts_at.astimezone(self._tz).hour < high]
 
-    def _select(self, slots: list[Slot]) -> list[Slot]:
+    def _select(self, slots: list[Slot], exclude_appointment_id: int | None = None) -> list[Slot]:
         """Un solo profesional por horario (el de menos citas ese día) y hasta 5 opciones repartidas entre los días."""
         by_start: dict[datetime, list[Slot]] = {}
         for slot in slots:
@@ -324,8 +519,9 @@ class BookingService:
             key = (slot.staff_member_id, day)
             if key not in load:
                 load[key] = self._slots.appointments_on_day(
-                    slot.staff_member_id, self._local_midnight(day), self._local_midnight(day + timedelta(days=1))
-                )
+                    slot.staff_member_id, self._local_midnight(day), self._local_midnight(day + timedelta(days=1)),
+                    exclude_appointment_id,
+                )  # fmt: skip
             return load[key]
 
         unique = [
