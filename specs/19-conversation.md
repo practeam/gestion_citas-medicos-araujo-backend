@@ -17,6 +17,9 @@ Representar una sesión de conversación con una persona a través de un canal d
 | `external_contact_id` | `VARCHAR(64)` | sí | — | **Spec 25.** Identificador del contacto en el canal: `wa_id` de WhatsApp (solo dígitos) o, si el usuario oculta su número, su BSUID (p. ej. `PE.1349…`) |
 | `last_message_at` | `TIMESTAMPTZ` | sí | — | **Spec 25.** Instante del último mensaje (entrante o saliente); ordena la bandeja |
 | `last_inbound_at` | `TIMESTAMPTZ` | sí | — | **Spec 25.** Instante del último mensaje **del contacto**; define la ventana de atención de 24 h |
+| `handler` | `VARCHAR(10)` | no | `'staff'` | **Spec 29.** Responsable: `ai` o `staff` (`CHECK`). Las filas anteriores quedan en `staff` |
+| `handoff_requested_at` | `TIMESTAMPTZ` | sí | — | **Spec 29.** Instante en que la IA pidió ayuda humana; se limpia al asignar o al atender el personal |
+| `handoff_reason` | `VARCHAR(30)` | sí | — | **Spec 29.** Motivo de la derivación (lista cerrada de la spec 29 §6.4) |
 | `created_at` / `updated_at` | `TIMESTAMPTZ` | no | `CURRENT_TIMESTAMP` | |
 
 ### Justificación de los campos nuevos (spec 25)

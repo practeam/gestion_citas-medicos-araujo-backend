@@ -8,6 +8,10 @@ Conversaciones por un canal (spec 19), sus mensajes (spec 20) y el historial de 
 
 `conversation`, `message`, `message_media` (spec 26) y `conversation_assignment`. Cambios de esquema sobre el modelo original: índice único parcial `uq_conversation_assignment_active` (migración 0003, spec 21) y, para la mensajería de WhatsApp (migración 0005, spec 25), en `conversation` las columnas `external_contact_id`, `last_message_at` y `last_inbound_at` con sus índices, en `message` el índice único parcial del `wamid` y el índice de historial por cursor, y la tabla `message_media`. Fechas-hora en UTC. Campos, justificación e índices: specs [19](../../specs/19-conversation.md), [20](../../specs/20-message.md), [26](../../specs/26-message-media.md).
 
+## Responsable de la conversación (spec 29)
+
+`conversation.handler` (`ai`/`staff`), `handoff_requested_at` y `handoff_reason` (migración `0009`). Asignar una conversación o enviar un mensaje como personal fija `staff` y limpia la derivación; `PUT /conversations/{id}/handler` lo cambia explícitamente. La bandeja acepta `handler` y `handoff_pending`. Detalle del flujo en [agent.md](agent.md).
+
 ## Endpoints (prefijo `/api/v1`)
 
 | Método | Ruta | Éxito | Errores |

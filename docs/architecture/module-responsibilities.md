@@ -18,6 +18,7 @@ Cada módulo agrupa las entidades del modelo de datos que comparten un dominio f
 | `appointments` | `appointment`, `appointment_detail` | Completo (specs 17 y 18) | 17, 18 |
 | `schedules` | `clinic_schedule`, `staff_schedule`, `schedule_exception`, `schedule_override` | Completo (specs 13 a 16) | 13-16 |
 | `patient_guardians` | `patient_guardian` | Completo (spec 27): apoderados de pacientes | 27 |
+| `agent` | `agent_job` (cola del agente) y, sobre `conversation`, `handler` y `handoff_*` | Completo (spec 29): responsable IA/personal, cola, worker y agente Strands; sin capacidades de citas (spec 30) | 29 |
 | `reminders` | `appointment_reminder` (registro y cola de envíos) | Completo (spec 28): recordatorios de citas por WhatsApp, sin endpoints | 28 |
 | `dashboard` | — (lee `patient` y `appointment`) | Completo (spec 24): indicadores y gráficas | 24 |
 | `auth` | — (usa `person`, `staff_member`, `staff_role`, `role`, `role_permission`, `permission`) | Completo (spec 23): login, JWT, RBAC, bootstrap | 23 |

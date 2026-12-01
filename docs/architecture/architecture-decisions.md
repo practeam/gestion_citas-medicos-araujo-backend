@@ -167,3 +167,16 @@ El diagrama de relaciones usa en `clinic` los nombres `nombre`, `zona_horaria` y
   - La confirmación de entrega (`delivered`) llega por el webhook existente: si el estado no corresponde a un mensaje de la bandeja, se ofrece a `ReminderService.apply_delivery_status`.
   - El contenido se arma al **enviar**, con los datos vigentes de la cita; el worker vuelve a validar todo y marca `skipped` lo que ya no procede.
 - **Consecuencias:** `reminders` lee `appointment`, `patient`, `person` y `procedure` con `JOIN` (excepción documentada, como `dashboard`) y toma de `conversations` solo la normalización del teléfono (`phone_digits`). Una cita se recuerda **una sola vez**, aunque se reprograme. La ventana de 12 h desde las 07:00 cubre hasta las 19:00: las citas posteriores de ese día no reciben recordatorio (decisión de la spec). Si el proceso estuvo caído a las 07:00, ese día no se recupera automáticamente (se puede ejecutar `enqueue` a mano; es idempotente). Ver [reminders.md](../modules/reminders.md).
+
+## ADR-014: Agente conversacional con Strands, responsable por conversación y cola en PostgreSQL
+
+- **Estado:** aceptada (spec 29; el cambio de esquema fue autorizado por el responsable del proyecto).
+- **Contexto:** los mensajes de WhatsApp deben poder ser respondidos por una IA o por el personal, con cualquier modelo de IA, sin que ambos respondan a la vez y sin bloquear el webhook de Meta.
+- **Decisión:**
+  - Módulo nuevo `agent` con la tabla `agent_job` (migración `0009`), cola persistente en PostgreSQL con un único trabajo activo por conversación (índice único parcial). Mismo patrón que `reminders` (ADR-013): reclamo atómico, reintentos con espera, recuperación de trabajos huérfanos y worker en proceso aparte.
+  - `conversation.handler` (`ai`/`staff`) más `handoff_requested_at` y `handoff_reason`: un único responsable. Asignar, o que el personal escriba, pausa la IA; devolver a la IA es una acción explícita. La derivación deja la conversación **sin asignar y destacada** (no hay regla de reparto definida).
+  - El webhook solo notifica al puerto `InboundMessageListener` y el listener únicamente encola. `whatsapp` no importa `agent`; el punto de composición es `whatsapp_dependencies.get_inbound_listener`.
+  - El agente usa **Strands Agents SDK** detrás de una interfaz propia (`ConversationAgent`) y de una fábrica de modelos (`model_factory`) que es el único lugar que nombra proveedores; cada proveedor se importa de forma perezosa. El agente no tiene memoria: el contexto se reconstruye de `message` en cada turno.
+  - La derivación es una herramienta del agente (resultado estructurado), no un análisis del texto. Las reglas críticas (medios no soportados, límite por hora, doble comprobación del responsable) están en el código, no en el prompt.
+  - `OutboundService.send_text` admite `sender_type='ai'`; cuando el emisor es el personal, pausa la IA.
+- **Consecuencias:** `agent` lee `conversation`/`message` con `JOIN` para detectar conversaciones sin respuesta (excepción documentada, como `reminders`). El contenido de los mensajes sale hacia el proveedor del modelo: debe validarse por protección de datos. La bandeja filtra por `handler` y `handoff_pending`, pero no ordena las derivaciones primero (la paginación por cursor `(last_message_at, id)` lo impide sin cambiarla). Ver [agent.md](../modules/agent.md).

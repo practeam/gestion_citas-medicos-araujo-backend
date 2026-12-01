@@ -58,6 +58,7 @@ sistema_gestion_citas/
 │   │   ├── availability.md
 │   │   ├── dashboard.md
 │   │   ├── patient_guardians.md
+│   │   ├── agent.md
 │   │   ├── reminders.md
 │   │   ├── appointments.md
 │   │   ├── conversations.md
@@ -132,6 +133,7 @@ sistema_gestion_citas/
 │       │   ├── procedures/          # módulo completo (spec 17-0); lo consulta appointments
 │       │   ├── whatsapp/            # webhook de Meta, envío y multimedia (spec 25); ver docs/modules/whatsapp.md
 │       │   ├── patient_guardians/   # apoderados de pacientes (spec 27, ADR-012); ver docs/modules/patient_guardians.md
+│       │   ├── agent/               # agente conversacional (Strands), cola `agent_job` y responsable de la conversación (spec 29, ADR-014); ver docs/modules/agent.md
 │       │   ├── reminders/           # recordatorios de citas: cola en PostgreSQL y worker, sin endpoints (spec 28, ADR-013); ver docs/modules/reminders.md
 │       │   ├── dashboard/           # indicadores y gráficas de solo lectura (spec 24); ver docs/modules/dashboard.md
 │       │   ├── auth/                # JWT + RBAC centralizados (spec 23, ADR-009); ver docs/modules/auth.md
