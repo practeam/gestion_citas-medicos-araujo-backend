@@ -180,3 +180,16 @@ El diagrama de relaciones usa en `clinic` los nombres `nombre`, `zona_horaria` y
   - La derivación es una herramienta del agente (resultado estructurado), no un análisis del texto. Las reglas críticas (medios no soportados, límite por hora, doble comprobación del responsable) están en el código, no en el prompt.
   - `OutboundService.send_text` admite `sender_type='ai'`; cuando el emisor es el personal, pausa la IA.
 - **Consecuencias:** `agent` lee `conversation`/`message` con `JOIN` para detectar conversaciones sin respuesta (excepción documentada, como `reminders`). El contenido de los mensajes sale hacia el proveedor del modelo: debe validarse por protección de datos. La bandeja filtra por `handler` y `handoff_pending`, pero no ordena las derivaciones primero (la paginación por cursor `(last_message_at, id)` lo impide sin cambiarla). Ver [agent.md](../modules/agent.md).
+
+## ADR-015: Agendamiento por el agente con identidad verificada, `slot_id` firmado y estado por conversación
+
+- **Estado:** aceptada (spec 30; el cambio de esquema fue autorizado por el responsable del proyecto).
+- **Contexto:** el agente debe identificar pacientes y agendar citas por WhatsApp sin exponer datos de terceros, aunque alguien escriba un DNI ajeno o el modelo sea manipulado.
+- **Decisión:**
+  - Tabla `conversation_agent_context` (migración `0010`): paciente activo, nivel de identidad, intentos de verificación y contador de citas por día. Solo la escriben las herramientas.
+  - **El DNI no es secreto:** agendar y consultar citas exigen identidad `verified` (WhatsApp coincidente o fecha de nacimiento). Tres fallos bloquean y derivan.
+  - Las herramientas no reciben identificadores internos del modelo; el contexto lo fija el runtime. Los horarios se emiten con `slot_id` firmado (HMAC) ligado a conversación y paciente. Cada herramienta usa su propia sesión (el turno del modelo corre en otro hilo).
+  - Las reglas viven en servicios (`PatientIdentificationService`, `BookingService`), no en el prompt; reutilizan `PersonService`, `PatientService`, `AppointmentService`, `AppointmentDetailService` y `ProcedureService` sin modificar sus reglas (solo se añadieron `PersonService.find_by_document`, `PatientService.find_by_person_id` y `ConversationService.relink_person`).
+  - Las citas nacen `pending`. El personal agendable se define por rol/especialidad (`AGENT_BOOKABLE_*`) porque el modelo no relaciona procedimientos con personal; sin configuración no se ofrecen horarios.
+  - Nuevo `SlotSearchService` en `availability` (aditivo).
+- **Consecuencias:** como los servicios de citas confirman por separado, un fallo al crear un detalle cancela la cita en lugar de revertirla. Solo DNI. Cancelar y reprogramar quedan para una fase posterior. Ver [agent.md](../modules/agent.md).

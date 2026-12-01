@@ -2,7 +2,7 @@
 
 Agente conversacional de WhatsApp (spec 29). Decide quién responde cada conversación —la **IA** o el **personal**— y, cuando responde la IA, ejecuta un agente construido con **Strands Agents SDK** sobre el modelo que se configure. Decisión y justificación: ADR-014 en [architecture-decisions.md](../architecture/architecture-decisions.md).
 
-En esta fase el agente solo **conversa y deriva**. Las capacidades de citas (identificar pacientes, consultar horarios, agendar) las agrega la spec 30 como herramientas del agente.
+El agente conversa, deriva y, con la spec 30, **identifica pacientes y agenda citas** mediante herramientas (ver «Agendamiento de citas»).
 
 Con `AGENT_ENABLED=false` (valor por defecto) el sistema se comporta exactamente como antes de la spec.
 
@@ -23,7 +23,14 @@ modules/agent/
 ├── runtime/prompts.py                    # prompt del sistema (versionado)
 ├── runtime/model_factory.py              # ÚNICO lugar que nombra proveedores de IA
 ├── runtime/conversation_agent.py         # interfaz propia + implementación Strands
-└── tools/                                # herramientas del agente (la spec 30 las agrega)
+├── models/conversation_agent_context_model.py   # tabla conversation_agent_context (spec 30)
+├── repositories/bookable_staff_repository.py    # personal agendable por rol/especialidad
+├── services/patient_identification_service.py   # identificar, verificar y registrar pacientes
+├── services/booking_service.py                  # horarios, agendamiento y consulta de citas
+├── services/slot_token.py                       # slot_id firmado (HMAC)
+├── services/agent_context_service.py            # estado por conversación
+├── services/tool_result.py                      # resultado uniforme de las herramientas
+└── tools/appointment_tools.py            # herramientas de Strands (spec 30)
 ```
 
 Fuera de `runtime/` nadie importa Strands ni un SDK de proveedor.
@@ -112,3 +119,71 @@ Añadir un proveedor = una función `_build_<proveedor>` en `runtime/model_facto
 
 - `tests/unit/test_agent_runtime.py`: contexto, fábrica de modelos, prompt y el agente Strands sobre un modelo falso (respuesta, herramienta de derivación, tope de herramientas, tiempo máximo).
 - `tests/integration/test_agent.py`: enganche del webhook, cola, ráfagas, doble comprobación del responsable, medios, derivación, reintentos, límite por hora, huérfanos, API del responsable y privacidad de logs. El modelo y WhatsApp son dobles: nunca se llama a un proveedor ni se envía un mensaje real.
+
+## Agendamiento de citas (spec 30)
+
+El agente puede identificar al paciente, registrarlo, ofrecer horarios reales y agendar. Las citas se crean **siempre `pending`**: el personal las confirma. No cancela ni reprograma (deriva con `out_of_scope`).
+
+### Flujo
+
+```
+¿Ya eres paciente? DNI ─┬─ identify_patient ─┬─ verified (mismo WhatsApp) ───────────────┐
+                        │                    ├─ needs_birth_date → verify_patient_birth_date ─┤
+                        │                    └─ not_found / sin DNI → register_patient ───────┤
+nombres y apellidos ────┘                                                                      ▼
+                         procedimiento y día → find_available_slots (≤ 5 opciones con slot_id)
+                         → resumen y confirmación explícita → book_appointment → cita `pending`
+```
+
+### Herramientas
+
+| Herramienta | Qué hace |
+|---|---|
+| `get_clinic_info` | Nombre, dirección y teléfono |
+| `list_procedures` | Procedimientos activos (precio solo con `AGENT_SHOW_PRICES=true`) |
+| `identify_patient` | Busca por DNI (8 dígitos). Resultados: `verified`, `needs_birth_date`, `cannot_verify`, `not_found`, `patient_inactive`, `invalid_document` |
+| `verify_patient_birth_date` | Verifica con la fecha de nacimiento (3 intentos; luego bloquea y deriva `identity_unverified`) |
+| `register_patient` | Registra al paciente. Si quien escribe es el paciente, completa la persona provisional del contacto (sin duplicados); si es un tercero, crea persona y paciente nuevos con su WhatsApp |
+| `find_available_slots` | Hasta 5 horarios reales repartidos entre los días, con `slot_id` firmado |
+| `book_appointment` | Agenda con `slot_id` y `user_confirmed=true` |
+| `list_my_appointments` | Próximas citas del paciente verificado |
+
+### Seguridad (todo en código, no en el prompt)
+
+- **Niveles de identidad** (`conversation_agent_context.identity_status`): `unidentified`, `pending_verification`, `verified`. Agendar y consultar citas exigen `verified`. Un paciente registrado en la misma conversación cuenta como verificado.
+- **Verificación:** coincide el WhatsApp registrado con el número que escribe (un BSUID nunca cuenta como número) o la fecha de nacimiento. Sin fecha registrada y con otro número no hay autoservicio: deriva.
+- **El modelo nunca recibe ni envía `patient_id`, `conversation_id` ni `staff_member_id`:** el contexto lo fija el runtime por turno. Ninguna herramienta tiene esos argumentos.
+- **`slot_id` firmado** (HMAC, vence a los 15 min, ligado a la conversación y al paciente): el modelo no puede inventar ni alterar horarios ni profesionales.
+- **Respuestas mínimas:** solo el primer nombre y fechas de citas; nunca DNI, teléfono, dirección ni notas. Los errores de dominio se traducen a códigos; el modelo no recibe trazas.
+- **Registro idempotente** ante mensajes repetidos y límites por conversación y paciente (§Reglas).
+- **Sin datos personales en logs:** `agent.tool_called` registra herramienta, código y duración, sin argumentos.
+
+### Reglas de negocio (configurables)
+
+| Regla | Variable | Defecto |
+|---|---|---|
+| Anticipación mínima | `AGENT_MIN_LEAD_MINUTES` | 120 |
+| Horizonte máximo | `AGENT_MAX_ADVANCE_DAYS` | 60 |
+| Citas próximas por paciente | `AGENT_MAX_ACTIVE_APPOINTMENTS` | 3 |
+| Citas por conversación y día | `AGENT_MAX_BOOKINGS_PER_DAY` | 3 |
+| Una cita por paciente y día | — | siempre |
+| Duración de consulta general | `AGENT_DEFAULT_APPOINTMENT_MINUTES` | 30 |
+| Intervalo entre horarios | `AGENT_SLOT_STEP_MINUTES` | 30 |
+| Vigencia del `slot_id` | `AGENT_SLOT_TTL_MINUTES` | 15 |
+| Días por búsqueda | `AGENT_SLOT_SEARCH_DAYS` | 7 |
+| Intentos de verificación | `AGENT_MAX_VERIFICATION_ATTEMPTS` | 3 |
+
+### Quién recibe las citas
+
+`AGENT_BOOKABLE_ROLES` y `AGENT_BOOKABLE_SPECIALTIES` (nombres separados por comas, sin distinguir mayúsculas). Es agendable el personal activo con alguno de esos roles o especialidades y que pueda recibir trabajo. **Con ambos vacíos el agente no ofrece horarios** (`no_slots`): hay que configurarlos. Entre profesionales con el mismo horario se muestra una sola opción y se asigna al que tenga menos citas ese día (empate: menor `id`); el nombre del profesional no se muestra.
+
+### Detalles a tener en cuenta
+
+- `AppointmentService.create` y `AppointmentDetailService.create` confirman por separado. Si un detalle falla tras crear la cita, se **cancela** la cita (no queda bloqueando agenda); hay un registro `cancelled`.
+- Al verificar por número, `conversation.person_id` pasa a la persona real para que la bandeja muestre su nombre.
+- No se marca el origen de la cita (agendada por el asistente): queda registrado solo en el log `agent.appointment_booked`.
+- Documento de identidad admitido: DNI de 8 dígitos. Otros documentos se registran por el personal.
+
+### Pruebas
+
+`tests/integration/test_agent_booking.py` (identificación, verificación, registro, horarios, agendamiento, límites, herramientas, privacidad y un caso de Strands con modelo falso) y `tests/unit/test_slot_token.py`.

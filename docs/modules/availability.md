@@ -41,3 +41,7 @@ apertura_clínica = (semanal_clínica ∪ overrides_clínica) − excepciones_cl
 ## Pruebas
 
 `tests/integration/test_availability.py`.
+
+## Búsqueda de huecos libres (spec 30)
+
+`availability/slot_search_service.py` (`SlotSearchService.find_free_slots`) lista los inicios posibles cada `step_minutes`, alineados a la hora local, cuya duración completa cabe en la disponibilidad efectiva del personal (`AvailabilityService.effective_staff_intervals`) una vez descontadas las citas `pending` y `confirmed`. No sustituye la validación: `AppointmentService.create` sigue decidiendo si un hueco es reservable. Lo usa el agente conversacional (ver [agent.md](agent.md)).
