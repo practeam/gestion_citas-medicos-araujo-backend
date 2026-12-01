@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import ForeignKey, Identity, Index, String, text
+from sqlalchemy import CheckConstraint, ForeignKey, Identity, Index, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.shared.database.base import Base, TimestampMixin
@@ -10,6 +10,7 @@ from app.shared.database.types import UTCDateTime
 class Conversation(TimestampMixin, Base):
     __tablename__ = "conversation"
     __table_args__ = (
+        CheckConstraint("handler IN ('ai', 'staff')", name="handler_valid"),
         # Una sola conversación abierta por contacto y canal (spec 19): protege al webhook de las carreras
         # entre entregas simultáneas del mismo contacto, no solo la consulta previa.
         Index(
@@ -39,3 +40,9 @@ class Conversation(TimestampMixin, Base):
     # WhatsApp (`last_inbound_at` = último mensaje recibido del contacto).
     last_message_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     last_inbound_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    # Responsable (spec 29): `ai` responde el agente; `staff` responde el personal. Las filas anteriores
+    # a la spec quedan en `staff`, que conserva el comportamiento manual.
+    handler: Mapped[str] = mapped_column(String(10), server_default="staff")
+    # Derivación pendiente de atención humana: instante y motivo (lista cerrada de la spec 29 §6.4).
+    handoff_requested_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    handoff_reason: Mapped[str | None] = mapped_column(String(30))

@@ -7,6 +7,7 @@ from app.core.config import get_settings
 from app.shared.database.base import Base
 
 # Importar los modelos registra sus tablas en Base.metadata.
+from app.modules.agent.models import agent_job_model  # noqa: F401
 from app.modules.appointments.models import appointment_detail_model, appointment_model  # noqa: F401
 from app.modules.clinics.models import clinic_model  # noqa: F401
 from app.modules.conversations.models import (  # noqa: F401
