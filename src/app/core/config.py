@@ -50,6 +50,25 @@ class Settings(BaseSettings):
     whatsapp_reminder_language: str = "es"
     reminder_worker_poll_seconds: int = Field(default=5, gt=0)
 
+    # Agente conversacional (módulo `agent`, spec 29). Deshabilitado por defecto: sin cambios de comportamiento.
+    agent_enabled: bool = False
+    agent_default_handler: Literal["ai", "staff"] = "ai"  # responsable de las conversaciones nuevas del webhook
+    agent_model_provider: Literal["bedrock", "anthropic", "openai", "deepseek", "kimi", "gemini", "ollama", "litellm"] = "anthropic"
+    agent_model_id: str = ""
+    agent_api_key: str = ""
+    agent_api_base_url: str = ""
+    agent_temperature: float = Field(default=0.2, ge=0, le=2)
+    agent_max_tokens: int = Field(default=800, gt=0)
+    agent_timeout_seconds: int = Field(default=60, gt=0)
+    agent_max_tool_iterations: int = Field(default=6, gt=0)
+    agent_history_messages: int = Field(default=30, gt=0)
+    agent_debounce_seconds: float = Field(default=3, ge=0)
+    agent_max_attempts: int = Field(default=3, gt=0)
+    agent_lock_timeout_seconds: int = Field(default=120, gt=0)
+    agent_orphan_after_seconds: int = Field(default=60, gt=0)
+    agent_worker_poll_seconds: float = Field(default=2, gt=0)
+    agent_max_replies_per_hour: int = Field(default=20, gt=0)
+
     # Cloudflare R2 (compatible con S3). Bucket privado: los archivos solo se sirven a través del backend.
     r2_account_id: str = ""
     r2_access_key_id: str = ""

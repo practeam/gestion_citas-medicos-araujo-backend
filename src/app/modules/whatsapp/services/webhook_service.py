@@ -1,11 +1,14 @@
 import logging
 from datetime import datetime, timezone
+from typing import Protocol
 
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.modules.conversations.conversation_constants import (
     DELIVERY_READ,
+    HANDLER_AI,
+    HANDLER_STAFF,
     MEDIA_MESSAGE_TYPES,
     MESSAGE_TYPE_TEXT,
     MESSAGE_TYPE_UNSUPPORTED,
@@ -39,6 +42,16 @@ UNSUPPORTED_PLACEHOLDER = "[Tipo de mensaje no soportado: {type}]"
 MEDIA_REJECTED_PLACEHOLDER = "[Archivo no admitido]"
 
 
+class InboundMessageListener(Protocol):
+    """Puerto por el que otros módulos (el agente, spec 29) reciben los mensajes entrantes nuevos.
+
+    El webhook no conoce al agente: solo notifica. Una implementación debe limitarse a encolar trabajo
+    y nunca lanzar el procesamiento pesado dentro de la petición de Meta.
+    """
+
+    def on_inbound_message(self, conversation, message) -> None: ...
+
+
 def _from_unix(value: str | None) -> datetime | None:
     try:
         return datetime.fromtimestamp(int(value), tz=timezone.utc) if value else None
@@ -53,8 +66,15 @@ class WebhookService:
     un mensaje ya registrado no se duplica y un estado repetido o atrasado no degrada el actual.
     """
 
-    def __init__(self, session: Session, settings: Settings, media: MediaService) -> None:
+    def __init__(
+        self,
+        session: Session,
+        settings: Settings,
+        media: MediaService,
+        listener: InboundMessageListener | None = None,
+    ) -> None:
         self._session = session
+        self._listener = listener
         self._settings = settings
         self._conversations = ConversationService(session)
         self._messages = MessageService(session)
@@ -169,7 +189,9 @@ class WebhookService:
             return None
 
         display_name = contact.profile.name if contact and contact.profile else None
-        conversation, _ = self._conversations.get_or_open_for_contact(CHANNEL_WHATSAPP, contact_ids, display_name)
+        conversation, _ = self._conversations.get_or_open_for_contact(
+            CHANNEL_WHATSAPP, contact_ids, display_name, initial_handler=self._initial_handler()
+        )
 
         content, message_type, media_info = self._content_of(message)
         stored, created = self._messages.record_inbound(
@@ -181,7 +203,28 @@ class WebhookService:
             media=media_info,
         )
         self._retry_pending_media(stored)
+        if created:
+            self._notify(conversation, stored)
         return created
+
+    def _initial_handler(self) -> str:
+        """Responsable de una conversación nueva (spec 29 §5.2)."""
+        if self._settings.agent_enabled and self._settings.agent_default_handler == HANDLER_AI:
+            return HANDLER_AI
+        return HANDLER_STAFF
+
+    def _notify(self, conversation, message) -> None:
+        """Avisa al agente; un fallo aquí nunca debe perder el mensaje ni hacer fallar el webhook."""
+        if self._listener is None:
+            return
+        try:
+            self._listener.on_inbound_message(conversation, message)
+        except Exception:  # noqa: BLE001 - el worker recupera los mensajes sin respuesta (spec 29 §6.5)
+            self._session.rollback()
+            logger.exception(
+                "Inbound listener failed",
+                extra={"event": "agent.enqueue_failed", "conversation_id": conversation.id},
+            )
 
     def _retry_pending_media(self, message) -> None:
         if message.media is not None and not message.media.is_stored:

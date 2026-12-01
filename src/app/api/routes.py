@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.modules.agent.agent_router import router as agent_router
 from app.modules.auth.auth_router import router as auth_router
 from app.modules.appointments.appointment_detail_router import router as appointment_detail_router
 from app.modules.appointments.appointment_router import router as appointment_router
@@ -63,3 +64,5 @@ api_router.include_router(message_router, tags=["Messages"])
 api_router.include_router(assignment_router, tags=["Conversation assignments"])
 # Webhook público de Meta (firma propia, no JWT) y envío/descarga de multimedia del personal.
 api_router.include_router(whatsapp_router, tags=["WhatsApp"])
+# Agente conversacional (spec 29): responsable de la conversación (IA o personal).
+api_router.include_router(agent_router, tags=["Agent"])
