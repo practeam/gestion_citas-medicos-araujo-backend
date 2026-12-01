@@ -1,0 +1,41 @@
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: sistema_gestion_backend
+
+    env_file:
+      - .env.prod
+
+    ports:
+      - "127.0.0.1:8000:8000"
+
+    restart: unless-stopped
+
+    init: true
+
+    security_opt:
+      - no-new-privileges:true
+
+  # Worker del agente conversacional (spec 29). Sin AGENT_ENABLED=true en .env.prod queda inactivo.
+  agent-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: sistema_gestion_agent_worker
+
+    command: ["python", "-m", "app.modules.agent.agent_worker", "run"]
+
+    env_file:
+      - .env.prod
+
+    restart: unless-stopped
+
+    init: true
+
+    security_opt:
+      - no-new-privileges:true
