@@ -32,7 +32,8 @@ class ConversationAgent(Protocol):
     def run(self, data: AgentInput, system_prompt: str) -> AgentResult: ...
 
 
-ToolFactory = Callable[[], list[Any]]  # herramientas extra del turno (la spec 30 agrega las de citas)
+# Herramientas extra de un turno: reciben la entrada (conversación) y una función para pedir derivación.
+ToolFactory = Callable[[AgentInput, Callable[[str], None]], list[Any]]
 
 
 class StrandsConversationAgent:
@@ -85,8 +86,12 @@ class StrandsConversationAgent:
             if calls > limit:
                 event.cancel_tool = "Se alcanzó el máximo de herramientas por turno. Responde con lo que ya sabes."
 
+        def request_handoff(reason: str) -> None:
+            result.handoff = True
+            result.handoff_reason = reason if reason in HANDOFF_REASONS else HANDOFF_OTHER
+
         history = [{"role": turn.role, "content": [{"text": turn.text}]} for turn in data.history]
-        tools = [request_human_handoff, *(self._extra_tools() if self._extra_tools else [])]
+        tools = [request_human_handoff, *(self._extra_tools(data, request_handoff) if self._extra_tools else [])]
         agent = Agent(
             model=self._model,
             system_prompt=system_prompt,

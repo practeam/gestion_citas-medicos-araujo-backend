@@ -31,6 +31,7 @@ class ChatTurn:
 class AgentInput:
     history: list[ChatTurn]  # turnos previos, alternando roles y empezando por `user`
     user_text: str  # el mensaje (o ráfaga de mensajes) al que hay que responder
+    conversation_id: int = 0  # lo fija el servicio de ejecución; las herramientas lo usan, el modelo no
 
 
 def _text_of(message: Message) -> str | None:

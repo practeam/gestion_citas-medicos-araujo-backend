@@ -69,6 +69,21 @@ class Settings(BaseSettings):
     agent_worker_poll_seconds: float = Field(default=2, gt=0)
     agent_max_replies_per_hour: int = Field(default=20, gt=0)
 
+    # Agendamiento de citas por el agente (spec 30). Sin roles ni especialidades configurados, el agente
+    # no ofrece horarios: nadie es «agendable» hasta que se indique quién atiende por esta vía.
+    agent_bookable_roles: str = ""  # nombres de rol separados por comas
+    agent_bookable_specialties: str = ""  # nombres de especialidad separados por comas
+    agent_show_prices: bool = False
+    agent_min_lead_minutes: int = Field(default=120, ge=0)
+    agent_max_advance_days: int = Field(default=60, gt=0)
+    agent_max_active_appointments: int = Field(default=3, gt=0)
+    agent_max_bookings_per_day: int = Field(default=3, gt=0)
+    agent_default_appointment_minutes: int = Field(default=30, gt=0)
+    agent_slot_step_minutes: int = Field(default=30, gt=0)
+    agent_slot_ttl_minutes: int = Field(default=15, gt=0)
+    agent_slot_search_days: int = Field(default=7, gt=0)
+    agent_max_verification_attempts: int = Field(default=3, gt=0)
+
     # Cloudflare R2 (compatible con S3). Bucket privado: los archivos solo se sirven a través del backend.
     r2_account_id: str = ""
     r2_access_key_id: str = ""
@@ -76,6 +91,14 @@ class Settings(BaseSettings):
     r2_bucket_name: str = ""
     r2_region: str = "auto"
     r2_endpoint_url: str = ""
+
+    @property
+    def bookable_roles(self) -> list[str]:
+        return [name.strip() for name in self.agent_bookable_roles.split(",") if name.strip()]
+
+    @property
+    def bookable_specialties(self) -> list[str]:
+        return [name.strip() for name in self.agent_bookable_specialties.split(",") if name.strip()]
 
     @property
     def cors_origins(self) -> list[str]:

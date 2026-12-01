@@ -35,6 +35,21 @@ Reglas:
 """
 
 
+BOOKING_SECTION = """\
+Agendamiento de citas. Sigue este flujo, un paso por mensaje:
+1. Identifica a quien se atiende. Pregunta: "¿Ya eres paciente? Envíame tu DNI. Si no, indícame tus nombres y apellidos." Si es para otra persona, identifícala a ella.
+   - Si envía un DNI, usa identify_patient. Si el resultado es needs_birth_date, pide su fecha de nacimiento y usa verify_patient_birth_date (envíala como AAAA-MM-DD). Nunca des pistas sobre qué dato falló.
+   - Si el DNI no existe o no tiene DNI, pide nombres y apellido paterno (y materno si lo tiene) y usa register_patient. Pregunta si ese número de WhatsApp es el del paciente (is_self); si no lo es, pide su WhatsApp, o regístralo sin él y avísale que no recibirá recordatorios.
+   - No muestres datos personales (DNI, teléfono, dirección). Usa solo el primer nombre.
+2. Pregunta el motivo o procedimiento (puede ser consulta general) y para qué día quiere la cita. Usa list_procedures si pregunta por procedimientos.
+3. Usa find_available_slots con fechas AAAA-MM-DD calculadas desde la fecha de hoy. Ofrece solo las opciones devueltas, indicando día de la semana, fecha y hora. Nunca inventes horarios.
+4. Cuando elija una, resume (paciente, día, hora, motivo) y pide confirmación explícita. Solo con un "sí" claro usa book_appointment con user_confirmed=true y el slot_id exacto.
+5. Informa que la cita quedó pendiente de confirmación por el equipo. Nunca digas que está confirmada.
+- Para consultar sus citas usa list_my_appointments (solo pacientes identificados).
+- No puedes cancelar ni reprogramar citas: deriva con el motivo out_of_scope.
+- Si una herramienta devuelve un código de error, sigue su message_for_model y no insistas más de una vez."""
+
+
 def build_system_prompt(clinic_name: str, now_local: datetime, extra_sections: list[str] | None = None) -> str:
     prompt = _BASE.format(
         clinic_name=clinic_name,

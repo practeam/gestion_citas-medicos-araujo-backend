@@ -5,12 +5,15 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.modules.agent.runtime.conversation_agent import ConversationAgent, StrandsConversationAgent
+from app.modules.agent.runtime.context_builder import AgentInput
+from app.modules.agent.runtime.prompts import BOOKING_SECTION
+from app.modules.agent.tools.appointment_tools import ToolRuntime, build_appointment_tools
 from app.modules.agent.services.agent_dispatch_service import AgentDispatchService
 from app.modules.agent.services.agent_run_service import AgentRunService
 from app.modules.conversations.conversation_constants import SENDER_AI
 from app.modules.whatsapp.services.outbound_service import OutboundService
 from app.modules.whatsapp.whatsapp_dependencies import get_object_storage, get_whatsapp_client
-from app.shared.database.session import get_db
+from app.shared.database.session import SessionLocal, get_db
 
 
 class WhatsAppReplySender:
@@ -30,12 +33,21 @@ def build_dispatch_service(session: Session, settings: Settings) -> AgentDispatc
 def build_run_service(session: Session, agent: ConversationAgent) -> AgentRunService:
     settings = get_settings()
     outbound = OutboundService(session, get_whatsapp_client(), get_object_storage())
-    return AgentRunService(session, settings, agent, WhatsAppReplySender(outbound))
+    return AgentRunService(session, settings, agent, WhatsAppReplySender(outbound), prompt_sections=[BOOKING_SECTION])
 
 
-def build_agent(settings: Settings | None = None) -> ConversationAgent:
-    """Crea el agente (y valida la configuración del modelo). Las tools de citas de la spec 30 se añadirán aquí."""
-    return StrandsConversationAgent(settings or get_settings())
+def build_agent(settings: Settings | None = None, session_factory=SessionLocal) -> ConversationAgent:
+    """Crea el agente con sus herramientas de citas (spec 30) y valida la configuración del modelo.
+
+    Cada herramienta abre su propia sesión con `session_factory`, de modo que el turno del modelo (que corre en
+    otro hilo) nunca comparte la sesión del worker.
+    """
+    settings = settings or get_settings()
+
+    def tools_for(data: AgentInput, request_handoff):
+        return build_appointment_tools(ToolRuntime(data.conversation_id, session_factory, settings, request_handoff))
+
+    return StrandsConversationAgent(settings, extra_tools=tools_for)
 
 
 def get_dispatch_service(

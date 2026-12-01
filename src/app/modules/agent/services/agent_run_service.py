@@ -4,6 +4,7 @@ Cada transición de estado se confirma en su propia transacción: un fallo nunca
 sin rastro. El servicio no conoce a Strands ni a WhatsApp: usa `ConversationAgent` y `ReplySender`.
 """
 
+import dataclasses
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Protocol
@@ -60,8 +61,14 @@ def utcnow() -> datetime:
 
 class AgentRunService:
     def __init__(
-        self, session: Session, settings: Settings, agent: ConversationAgent, sender: ReplySender
+        self,
+        session: Session,
+        settings: Settings,
+        agent: ConversationAgent,
+        sender: ReplySender,
+        prompt_sections: list[str] | None = None,
     ) -> None:
+        self._prompt_sections = prompt_sections or []
         self._session = session
         self._settings = settings
         self._agent = agent
@@ -144,6 +151,7 @@ class AgentRunService:
         data = build_input(messages)
         if data is None:
             return self._skip(job, "nothing_to_answer")
+        data = dataclasses.replace(data, conversation_id=conversation.id)
         last = messages[-1]
 
         # Reglas fijas que no dependen del modelo (spec 29 §6.4).
@@ -159,7 +167,9 @@ class AgentRunService:
 
         started = utcnow()
         try:
-            system_prompt = build_system_prompt(self._clinic_name(), datetime.now(ZoneInfo(self._settings.app_timezone)))
+            system_prompt = build_system_prompt(
+                self._clinic_name(), datetime.now(ZoneInfo(self._settings.app_timezone)), self._prompt_sections
+            )
             result = self._agent.run(data, system_prompt)
             if not result.reply_text and not result.handoff:
                 raise ValueError("empty_reply")
