@@ -118,7 +118,7 @@ def statuses(session_factory) -> list[str]:
         (WINDOW - timedelta(minutes=1), 1),  # justo antes del límite superior
         (WINDOW, 0),  # exactamente el límite superior: no se incluye
         (timedelta(minutes=-1), 0),  # cita pasada
-        (timedelta(hours=13), 0),  # fuera de la ventana
+        (timedelta(hours=25), 0),  # fuera de la ventana
         (timedelta(days=-2), 0),
     ],
 )
@@ -129,9 +129,9 @@ def test_time_window(client, session_factory, staff_id, offset, expected):
     assert len(reminders(session_factory)) == expected
 
 
-def test_window_is_now_to_now_plus_12_hours(session_factory):
+def test_window_is_now_to_now_plus_24_hours(session_factory):
     result = run_enqueue(session_factory)
-    assert (result.window_start, result.window_end) == (NOW, NOW + timedelta(hours=12))
+    assert (result.window_start, result.window_end) == (NOW, NOW + timedelta(hours=24))
 
 
 def test_without_eligible_appointments_nothing_is_queued(session_factory):
@@ -145,7 +145,7 @@ def test_enqueue_registers_the_queue_entry(client, session_factory, staff_id):
     run_enqueue(session_factory)
     (row,) = reminders(session_factory)
     assert (row["appointment_id"], row["patient_id"]) == (appointment_id, patient_id)
-    assert (row["reminder_type"], row["channel"], row["status"], row["attempt_count"]) == ("whatsapp_12h", "whatsapp", "queued", 0)
+    assert (row["reminder_type"], row["channel"], row["status"], row["attempt_count"]) == ("whatsapp_24h", "whatsapp", "queued", 0)
     assert row["queued_at"] is not None and row["sent_at"] is None and row["external_message_id"] is None
 
 
@@ -265,9 +265,9 @@ def test_database_rejects_a_second_reminder_of_the_same_type(client, session_fac
         "INSERT INTO appointment_reminder (appointment_id, patient_id, reminder_type, channel, status, scheduled_at, attempt_count) "
         "VALUES (:a, :p, :t, 'whatsapp', 'queued', '2026-11-12 12:00:00', 0)"
     )
-    sql(session_factory, insert, a=appointment_id, p=patient_id, t="whatsapp_12h")
+    sql(session_factory, insert, a=appointment_id, p=patient_id, t="whatsapp_24h")
     with pytest.raises(IntegrityError):
-        sql(session_factory, insert, a=appointment_id, p=patient_id, t="whatsapp_12h")
+        sql(session_factory, insert, a=appointment_id, p=patient_id, t="whatsapp_24h")
     sql(session_factory, insert, a=appointment_id, p=patient_id, t="otro_tipo")  # otro tipo sí es posible
 
 
@@ -277,7 +277,7 @@ def test_database_rejects_an_unknown_status(client, session_factory, staff_id):
         sql(
             session_factory,
             "INSERT INTO appointment_reminder (appointment_id, patient_id, reminder_type, channel, status, scheduled_at, attempt_count) "
-            "VALUES (:a, :p, 'whatsapp_12h', 'whatsapp', 'inventado', '2026-11-12 12:00:00', 0)",
+            "VALUES (:a, :p, 'whatsapp_24h', 'whatsapp', 'inventado', '2026-11-12 12:00:00', 0)",
             a=appointment_id, p=patient_id,
         )  # fmt: skip
 
@@ -289,7 +289,7 @@ def test_candidate_search_is_a_single_query(client, session_factory, staff_id):
     statements: list[str] = []
     event.listen(engine, "before_cursor_execute", lambda conn, cur, stmt, *a: statements.append(stmt))
     with session_factory() as session:
-        assert len(ReminderRepository(session).find_candidates(NOW, NOW + WINDOW, "whatsapp_12h")) == 5
+        assert len(ReminderRepository(session).find_candidates(NOW, NOW + WINDOW)) == 5
     assert len([s for s in statements if s.lstrip().upper().startswith("SELECT")]) == 1  # sin N+1
 
 
@@ -600,7 +600,7 @@ def test_unrelated_statuses_still_behave_as_before(client, session_factory):
     assert reminders(session_factory) == []
 
 
-# --- programación diaria -------------------------------------------------------------------------------
+# --- programación -------------------------------------------------------------------------------
 
 
 LIMA = ZoneInfo("America/Lima")
@@ -610,11 +610,47 @@ LIMA = ZoneInfo("America/Lima")
     ("now_utc", "expected_utc"),
     [
         (datetime(2026, 11, 12, 11, 59, tzinfo=timezone.utc), datetime(2026, 11, 12, 12, 0, tzinfo=timezone.utc)),  # 06:59 Lima → hoy 07:00
-        (datetime(2026, 11, 12, 12, 0, tzinfo=timezone.utc), datetime(2026, 11, 13, 12, 0, tzinfo=timezone.utc)),  # 07:00 exactas → mañana
-        (datetime(2026, 11, 12, 20, 0, tzinfo=timezone.utc), datetime(2026, 11, 13, 12, 0, tzinfo=timezone.utc)),  # 15:00 Lima → mañana 07:00
+        (datetime(2026, 11, 12, 12, 0, tzinfo=timezone.utc), datetime(2026, 11, 12, 13, 0, tzinfo=timezone.utc)),  # 07:00 exactas → 08:00
+        (datetime(2026, 11, 12, 20, 15, tzinfo=timezone.utc), datetime(2026, 11, 12, 21, 0, tzinfo=timezone.utc)),  # 15:15 Lima → 16:00
+        (datetime(2026, 11, 13, 0, 59, tzinfo=timezone.utc), datetime(2026, 11, 13, 1, 0, tzinfo=timezone.utc)),  # 19:59 Lima → 20:00 (última)
+        (datetime(2026, 11, 13, 1, 0, tzinfo=timezone.utc), datetime(2026, 11, 13, 12, 0, tzinfo=timezone.utc)),  # 20:00 Lima → mañana 07:00
         (datetime(2026, 11, 12, 3, 0, tzinfo=timezone.utc), datetime(2026, 11, 12, 12, 0, tzinfo=timezone.utc)),  # 22:00 de ayer en Lima → hoy 07:00
     ],
 )
-def test_the_scheduler_runs_every_day_at_0700_in_the_app_time_zone(now_utc, expected_utc):
+def test_the_scheduler_runs_hourly_only_in_daytime_in_the_app_time_zone(now_utc, expected_utc):
     assert next_run_at(now_utc, LIMA) == expected_utc
-    assert next_run_at(now_utc, LIMA).astimezone(LIMA).strftime("%H:%M") == "07:00"
+
+
+def test_an_appointment_already_reminded_with_the_old_type_is_not_reminded_again(client, session_factory, staff_id):
+    make_case(client, session_factory, staff_id)
+    run_enqueue(session_factory)
+    sql(session_factory, "UPDATE appointment_reminder SET reminder_type='whatsapp_12h', status='sent'")
+    assert run_enqueue(session_factory, now=NOW + timedelta(hours=1)).queued == 0
+
+
+# --- contexto para el agente -----------------------------------------------------------------------------
+
+
+def _recent(session_factory, patient_id, contact_id=WA_ID, now=NOW + timedelta(hours=1)):
+    with session_factory() as session:
+        person_id = session.execute(text("SELECT person_id FROM patient WHERE id=:id"), {"id": patient_id}).scalar_one()
+        return ReminderService(session).recent_for_contact(person_id, contact_id, now)
+
+
+def test_the_recent_reminder_is_available_in_local_time(client, session_factory, staff_id, provider):
+    patient_id, _ = make_case(client, session_factory, staff_id)
+    run_enqueue(session_factory)
+    assert _recent(session_factory, patient_id) is None  # en cola: aún no se envió
+    run_queue(session_factory, provider)
+    assert _recent(session_factory, patient_id).strftime("%d/%m/%Y %H:%M") == "12/11/2026 10:00"
+
+
+def test_the_recent_reminder_is_hidden_when_it_does_not_apply(client, session_factory, staff_id, provider):
+    patient_id, appointment_id = make_case(client, session_factory, staff_id)
+    run_enqueue(session_factory)
+    run_queue(session_factory, provider)
+    assert _recent(session_factory, patient_id, contact_id="51900000000") is None  # escribe otro número
+    assert _recent(session_factory, patient_id, contact_id=None) is None
+    assert _recent(session_factory, patient_id, now=NOW + timedelta(hours=4)) is None  # la cita ya pasó
+    sql(session_factory, "UPDATE appointment SET status='cancelled' WHERE id=:a", a=appointment_id)
+    assert _recent(session_factory, patient_id) is None

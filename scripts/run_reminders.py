@@ -1,7 +1,7 @@
-"""Proceso de recordatorios de citas (spec 28): programador diario (07:00) y worker de la cola.
+"""Proceso de recordatorios de citas (spec 28): programador (cada hora, 07:00-20:00) y worker de la cola.
 
     python scripts/run_reminders.py run         # programador + worker en un proceso
-    python scripts/run_reminders.py scheduler   # solo el programador diario
+    python scripts/run_reminders.py scheduler   # solo el programador
     python scripts/run_reminders.py worker      # solo el worker (puede haber varios)
     python scripts/run_reminders.py enqueue     # busca y encola una vez (prueba manual)
 

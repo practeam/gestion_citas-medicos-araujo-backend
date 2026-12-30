@@ -1,7 +1,7 @@
-from datetime import time, timedelta
+from datetime import timedelta
 
 # Tipo y canal del recordatorio. `appointment_id + reminder_type` es único (idempotencia).
-REMINDER_TYPE_WHATSAPP_12H = "whatsapp_12h"
+REMINDER_TYPE_WHATSAPP_24H = "whatsapp_24h"
 CHANNEL_WHATSAPP = "whatsapp"
 
 # Estados del recordatorio (la cola es la propia tabla: `queued` = trabajo pendiente de procesar).
@@ -22,9 +22,14 @@ STATUSES = (
     STATUS_SKIPPED,
 )
 
-# Programación: cada día a las 07:00 (zona `APP_TIMEZONE`), ventana [ahora, ahora + 12 h).
-RUN_TIME = time(7, 0)
-WINDOW = timedelta(hours=12)
+# Programación (spec 32): cada hora en punto de 07:00 a 20:00 (zona `APP_TIMEZONE`), ventana [ahora, ahora + 24 h).
+# Fuera de ese horario no se encola nada, para no escribir a los pacientes de noche.
+FIRST_RUN_HOUR = 7
+LAST_RUN_HOUR = 20
+WINDOW = timedelta(hours=24)
+
+# Un mensaje del paciente se considera posible respuesta al recordatorio durante este plazo tras el envío.
+REPLY_CONTEXT = timedelta(hours=36)
 
 # Cola: reintentos con espera exponencial; un trabajo `processing` sin avance se considera interrumpido.
 MAX_ATTEMPTS = 3

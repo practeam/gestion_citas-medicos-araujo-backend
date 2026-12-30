@@ -82,7 +82,7 @@ sistema_gestion_citas/
 ├── scripts/
 │   ├── seed_security.py             # bootstrap de seguridad (rol admin, permisos, administrador)
 │   ├── export_permission_matrix.py  # matriz endpoint → permiso desde OpenAPI
-│   ├── run_reminders.py             # programador diario (07:00) y worker de recordatorios (spec 28)
+│   ├── run_reminders.py             # programador (cada hora) y worker de recordatorios (specs 28 y 32)
 │   └── main.py                      # utilidad: imprime el árbol del proyecto
 ├── src/
 │   └── app/

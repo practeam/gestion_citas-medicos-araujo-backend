@@ -1,6 +1,6 @@
 """Proceso programado y worker de los recordatorios (fuera del servidor HTTP).
 
-- `scheduler`: cada día a las 07:00 (`APP_TIMEZONE`) busca las citas de las próximas 12 horas y las encola.
+- `scheduler`: cada hora de 07:00 a 20:00 (`APP_TIMEZONE`) busca las citas de las próximas 24 horas y las encola.
 - `worker`: procesa la cola persistente (tabla `appointment_reminder`) y realiza los envíos.
 - `run`: ambos en un mismo proceso (desarrollo y despliegues pequeños).
 - `enqueue`: ejecuta una vez la búsqueda y el encolado (pruebas manuales).
@@ -13,12 +13,12 @@ import argparse
 import logging
 import signal
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from app.core.config import get_settings
 from app.core.logging.logging_config import configure_logging
-from app.modules.reminders.reminder_constants import RUN_TIME
+from app.modules.reminders.reminder_constants import FIRST_RUN_HOUR, LAST_RUN_HOUR
 from app.modules.reminders.reminder_dependencies import build_reminder_service
 from app.shared.database.session import SessionLocal
 
@@ -28,13 +28,12 @@ SCHEDULER_TICK_SECONDS = 30
 
 
 def next_run_at(now: datetime, time_zone: ZoneInfo) -> datetime:
-    """Próxima ejecución de las 07:00 en la zona horaria dada (siempre posterior a `now`), en UTC."""
+    """Próxima hora en punto dentro del horario de envío local (siempre posterior a `now`), en UTC."""
     local = now.astimezone(time_zone)
-    day = local.date()
-    candidate = datetime.combine(day, RUN_TIME, tzinfo=time_zone)
-    if candidate <= local:
-        candidate = datetime.combine(day + timedelta(days=1), RUN_TIME, tzinfo=time_zone)
-    return candidate.astimezone(timezone.utc)
+    day, hour = local.date(), max(local.hour + 1, FIRST_RUN_HOUR)
+    if hour > LAST_RUN_HOUR:
+        day, hour = day + timedelta(days=1), FIRST_RUN_HOUR
+    return datetime.combine(day, time(hour), tzinfo=time_zone).astimezone(timezone.utc)
 
 
 def enqueue_once() -> None:
@@ -53,7 +52,7 @@ def run_scheduler(stop: threading.Event) -> None:
             return
         try:
             enqueue_once()
-        except Exception:  # noqa: BLE001 - un fallo de hoy no debe impedir la ejecución de mañana
+        except Exception:  # noqa: BLE001 - un fallo no debe impedir la siguiente ejecución
             logger.exception("Reminder enqueue failed", extra={"event": "reminder.enqueue_failed"})
 
 

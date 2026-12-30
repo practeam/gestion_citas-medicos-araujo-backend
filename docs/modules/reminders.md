@@ -1,6 +1,6 @@
 # Módulo `reminders`
 
-Recordatorios automáticos de citas (spec 28). Una vez al día busca las citas de las próximas 12 horas, registra un recordatorio por cada una, y un worker independiente los envía. El único canal de la primera versión es WhatsApp, pero la lógica no depende de él. Decisión y justificación: ADR-013 en [architecture-decisions.md](../architecture/architecture-decisions.md).
+Recordatorios automáticos de citas (spec 28). Cada hora, de 07:00 a 20:00, busca las citas de las próximas 24 horas, registra un recordatorio por cada una, y un worker independiente los envía. El único canal de la primera versión es WhatsApp, pero la lógica no depende de él. Decisión y justificación: ADR-013 en [architecture-decisions.md](../architecture/architecture-decisions.md).
 
 **No** expone endpoints HTTP, ni permisos, ni bandeja: no es un sistema de mensajería general. Tampoco envía mensajes manuales ni recibe mensajes.
 
@@ -22,15 +22,15 @@ scripts/run_reminders.py                    # punto de entrada
 ## Flujo
 
 ```
-07:00 (APP_TIMEZONE)  scheduler → ReminderService.enqueue_due   → appointment_reminder (queued)
+cada hora, 07–20 h    scheduler → ReminderService.enqueue_due   → appointment_reminder (queued)
                       worker    → ReminderService.process_queue → NotificationProvider → WhatsApp
 Meta (webhook)       → apply_delivery_status                    → delivered / failed
 ```
 
 ### 1. Programador (encola, no envía)
-Cada día a las 07:00 en la zona `APP_TIMEZONE` (por defecto `America/Lima`) calcula la ventana **`[ahora, ahora + 12 h)`**: se incluyen citas desde el instante de la ejecución y se excluye la del límite final exacto, las pasadas y las posteriores. No significa «12 horas antes de cada cita». Si no hay citas elegibles termina sin crear nada.
+Cada hora en punto, de 07:00 a 20:00 en la zona `APP_TIMEZONE` (por defecto `America/Lima`; de noche no se escribe a los pacientes), calcula la ventana **`[ahora, ahora + 24 h)`** (spec 32): se incluyen citas desde el instante de la ejecución y se excluye la del límite final exacto, las pasadas y las posteriores. Una cita se recuerda unas 24 horas antes o, si se confirma más tarde, en la siguiente ejecución. Si no hay citas elegibles termina sin crear nada.
 
-Una cita es elegible si: está `confirmed` (`pending`, `cancelled` y `completed` no generan recordatorio); su paciente y su persona están activos; `patient.allows_reminders` es verdadero (consentimiento); `person.phone_whatsapp` es un número válido (6 a 15 dígitos); y no tiene ya un recordatorio del tipo `whatsapp_12h`. El destino es **solo** `phone_whatsapp`, no `phone`. La búsqueda es una sola consulta con `JOIN` y `NOT EXISTS` (sin N+1), apoyada en `ix_appointment_starts_at_status`.
+Una cita es elegible si: está `confirmed` (`pending`, `cancelled` y `completed` no generan recordatorio); su paciente y su persona están activos; `patient.allows_reminders` es verdadero (consentimiento); `person.phone_whatsapp` es un número válido (6 a 15 dígitos); y no tiene ya ningún recordatorio (el tipo actual es `whatsapp_24h`; los anteriores `whatsapp_12h` también cuentan). El destino es **solo** `phone_whatsapp`, no `phone`. La búsqueda es una sola consulta con `JOIN` y `NOT EXISTS` (sin N+1), apoyada en `ix_appointment_starts_at_status`.
 
 ### 2. Cola persistente
 La cola es la tabla `appointment_reminder`: sobrevive a reinicios del backend y de los procesos. Idempotencia: `UNIQUE (appointment_id, reminder_type)` en la base; si dos ejecuciones coinciden, la segunda choca con la restricción y se cuenta como duplicado, no como error.
@@ -89,20 +89,24 @@ Requiere la migración `0008` y la configuración de WhatsApp. Se ejecuta aparte
 
 ```
 alembic upgrade head
-python scripts/run_reminders.py run         # programador (07:00) + worker en un proceso
+python scripts/run_reminders.py run         # programador (cada hora) + worker en un proceso
 python scripts/run_reminders.py scheduler   # solo el programador
 python scripts/run_reminders.py worker      # solo el worker (puede haber varios)
 python scripts/run_reminders.py enqueue     # busca y encola una vez (prueba manual)
 ```
 
-**Prueba manual con `hello_world`:** deje `WHATSAPP_REMINDER_TEST_MODE=true`; cree un paciente con `phone_whatsapp` válido y una cita `confirmed` que empiece en las próximas 12 horas; ejecute `enqueue` y luego `worker`. En el teléfono llega la plantilla `hello_world` y la fila queda `sent`; cuando Meta confirme la entrega por el webhook, `delivered`. Con el número de prueba de Meta, el destinatario debe estar en su lista de destinatarios autorizados.
+**Prueba manual con `hello_world`:** deje `WHATSAPP_REMINDER_TEST_MODE=true`; cree un paciente con `phone_whatsapp` válido y una cita `confirmed` que empiece en las próximas 24 horas; ejecute `enqueue` y luego `worker`. En el teléfono llega la plantilla `hello_world` y la fila queda `sent`; cuando Meta confirme la entrega por el webhook, `delivered`. Con el número de prueba de Meta, el destinatario debe estar en su lista de destinatarios autorizados.
+
+## Respuesta del paciente (spec 32)
+El recordatorio no se guarda como mensaje de la bandeja. `ReminderService.recent_for_contact` devuelve la cita recordada en las últimas 36 horas solo si escribe el mismo número que recibió el recordatorio; el agente la recibe como contexto para entender un «sí» o «confirmo». Los botones de respuesta rápida de la plantilla se guardan como texto.
 
 ## Logs
 Eventos con identificadores, sin teléfonos ni nombres: `reminder.enqueue_completed` (cuentas), `reminder.sent`, `reminder.skipped` (motivo), `reminder.retry_scheduled`, `reminder.failed`, `reminder.uncertain`, `reminder.recovered_stale`, `reminder.delivery_status`, `reminder.provider_not_configured`, `reminder.processing_error`, `reminder.scheduler_waiting`, `reminder.worker_started`.
 
 ## Límites conocidos
-- La ventana de las 07:00 a las 19:00 no cubre las citas posteriores de ese mismo día.
-- Si el proceso estaba caído a las 07:00, ese día no se recupera solo; `enqueue` lo hace y es idempotente.
+- Una cita confirmada después de las 20:00 que empiece antes de las 07:00 del día siguiente no recibe recordatorio.
+- Si el proceso estuvo caído, la siguiente ejecución recupera las citas que aún no empezaron.
+- En producción lo ejecuta el servicio `reminder-worker` de `docker-compose.yml`; si se detiene, no sale ningún recordatorio.
 - Una cita se recuerda **una vez**: si se reprograma después de recordarla, no se envía un segundo recordatorio.
 - No hay endpoints para consultar los recordatorios; se consultan en la tabla `appointment_reminder`.
 - Las pruebas verifican la concurrencia con sesiones independientes sobre SQLite; el comportamiento con varios procesos sobre PostgreSQL real se apoya en el `UPDATE` atómico y no se simula en las pruebas.

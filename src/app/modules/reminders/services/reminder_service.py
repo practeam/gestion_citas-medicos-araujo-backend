@@ -27,7 +27,8 @@ from app.modules.reminders.reminder_constants import (
     MAX_ATTEMPTS,
     MAX_REASON_LENGTH,
     NEUTRAL_REASON,
-    REMINDER_TYPE_WHATSAPP_12H,
+    REMINDER_TYPE_WHATSAPP_24H,
+    REPLY_CONTEXT,
     RETRY_BASE_SECONDS,
     STALE_PROCESSING,
     STATUS_DELIVERED,
@@ -93,14 +94,14 @@ class ReminderService:
     # ------------------------------------------------------------------------------------------
 
     def enqueue_due(self, now: datetime | None = None) -> EnqueueResult:
-        """Registra y encola un recordatorio por cada cita elegible de `[now, now + 12 h)`.
+        """Registra y encola un recordatorio por cada cita elegible de `[now, now + 24 h)`.
 
         Idempotente: la restricción única `(cita, tipo)` evita duplicados aunque el proceso se ejecute
         dos veces o dos instancias coincidan.
         """
         now = now or utcnow()
         end = now + WINDOW
-        candidates = self._repository.find_candidates(now, end, REMINDER_TYPE_WHATSAPP_12H)
+        candidates = self._repository.find_candidates(now, end)
         queued = invalid_phone = duplicates = 0
         for candidate in candidates:
             if phone_digits(candidate.phone_whatsapp) is None:
@@ -109,7 +110,7 @@ class ReminderService:
             reminder = AppointmentReminder(
                 appointment_id=candidate.appointment_id,
                 patient_id=candidate.patient_id,
-                reminder_type=REMINDER_TYPE_WHATSAPP_12H,
+                reminder_type=REMINDER_TYPE_WHATSAPP_24H,
                 channel=CHANNEL_WHATSAPP,
                 status=STATUS_QUEUED,
                 scheduled_at=now,
@@ -297,6 +298,21 @@ class ReminderService:
             appointment_time=local.strftime("%H:%M"),
             reason=_clean(reason)[:MAX_REASON_LENGTH] or NEUTRAL_REASON,
         )
+
+    # ------------------------------------------------------------------------------------------
+    # Contexto para quien atiende la respuesta del paciente (el agente)
+    # ------------------------------------------------------------------------------------------
+
+    def recent_for_contact(self, person_id: int, contact_id: str | None, now: datetime | None = None) -> datetime | None:
+        """Inicio (hora local) de la cita recordada hace poco a este contacto; `None` si no hay.
+
+        Exige que el número que escribe sea el que recibió el recordatorio: no revela la cita a otro contacto.
+        """
+        now = now or utcnow()
+        found = self._repository.latest_sent(person_id, now - REPLY_CONTEXT, now)
+        if found is None or contact_id is None or phone_digits(found[1]) != contact_id:
+            return None
+        return found[0].astimezone(self._time_zone)
 
     # ------------------------------------------------------------------------------------------
     # Confirmación de entrega (la llama el webhook de WhatsApp)

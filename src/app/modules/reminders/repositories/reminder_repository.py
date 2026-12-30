@@ -11,14 +11,14 @@ from datetime import datetime
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.modules.appointments.appointment_constants import STATUS_CONFIRMED
+from app.modules.appointments.appointment_constants import BLOCKING_STATUSES, STATUS_CONFIRMED
 from app.modules.appointments.models.appointment_detail_model import AppointmentDetail
 from app.modules.appointments.models.appointment_model import Appointment
 from app.modules.patients.models.patient_model import Patient
 from app.modules.persons.models.person_model import Person
 from app.modules.procedures.models.procedure_model import Procedure
 from app.modules.reminders.models.reminder_model import AppointmentReminder
-from app.modules.reminders.reminder_constants import STATUS_PROCESSING, STATUS_QUEUED
+from app.modules.reminders.reminder_constants import STATUS_DELIVERED, STATUS_PROCESSING, STATUS_QUEUED, STATUS_SENT
 
 
 @dataclass(frozen=True)
@@ -43,17 +43,14 @@ class ReminderRepository:
 
     # --- búsqueda de citas elegibles ----------------------------------------------------------------
 
-    def find_candidates(self, start: datetime, end: datetime, reminder_type: str) -> list[Candidate]:
-        """Citas confirmadas en `[start, end)` de pacientes activos que aceptan recordatorios y aún sin uno.
+    def find_candidates(self, start: datetime, end: datetime) -> list[Candidate]:
+        """Citas confirmadas en `[start, end)` de pacientes activos que aceptan recordatorios y aún sin ninguno (de cualquier tipo).
 
         Una sola consulta con `JOIN` y exclusión por `NOT EXISTS`; el teléfono se valida después.
         """
         already_reminded = (
             select(AppointmentReminder.id)
-            .where(
-                AppointmentReminder.appointment_id == Appointment.id,
-                AppointmentReminder.reminder_type == reminder_type,
-            )
+            .where(AppointmentReminder.appointment_id == Appointment.id)
             .exists()
         )
         statement = (
@@ -134,6 +131,25 @@ class ReminderRepository:
             .where(Appointment.id == appointment_id, Patient.id == patient_id)
         ).first()
         return DispatchContext(*row) if row else None
+
+    def latest_sent(self, person_id: int, sent_since: datetime, now: datetime) -> tuple[datetime, str | None] | None:
+        """`(inicio de la cita, WhatsApp de la persona)` del último recordatorio enviado de una cita aún vigente."""
+        row = self._session.execute(
+            select(Appointment.starts_at, Person.phone_whatsapp)
+            .join(AppointmentReminder, AppointmentReminder.appointment_id == Appointment.id)
+            .join(Patient, Patient.id == Appointment.patient_id)
+            .join(Person, Person.id == Patient.person_id)
+            .where(
+                Person.id == person_id,
+                AppointmentReminder.status.in_((STATUS_SENT, STATUS_DELIVERED)),
+                AppointmentReminder.sent_at >= sent_since,
+                Appointment.status.in_(BLOCKING_STATUSES),
+                Appointment.starts_at > now,
+            )
+            .order_by(AppointmentReminder.sent_at.desc(), AppointmentReminder.id.desc())
+            .limit(1)
+        ).first()
+        return (row[0], row[1]) if row else None
 
     def procedure_names(self, appointment_id: int) -> list[str]:
         return list(
