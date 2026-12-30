@@ -39,3 +39,23 @@ services:
 
     security_opt:
       - no-new-privileges:true
+
+  # Recordatorios de citas (specs 28 y 32): programador cada hora (07:00-20:00) y worker de envíos.
+  reminder-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    container_name: sistema_gestion_reminder_worker
+
+    command: ["python", "-m", "app.modules.reminders.reminder_worker", "run"]
+
+    env_file:
+      - .env.prod
+
+    restart: unless-stopped
+
+    init: true
+
+    security_opt:
+      - no-new-privileges:true
