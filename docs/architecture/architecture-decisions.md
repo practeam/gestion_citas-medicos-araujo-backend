@@ -204,3 +204,14 @@ El diagrama de relaciones usa en `clinic` los nombres `nombre`, `zona_horaria` y
   - Anticipación mínima (`AGENT_CHANGE_MIN_NOTICE_MINUTES`, 60) y tope de cambios por conversación y día (columnas `changes_day`/`changes_today`, migración `0011`).
   - Por defecto se reprograma con el mismo profesional (continuidad).
 - **Consecuencias:** una cita `confirmed` reprogramada queda confirmada sin revisión del personal y, si su recordatorio ya salió, no se vuelve a enviar. Sin campo para el motivo de cancelación ni notificación al personal (solo agenda, dashboard y logs). No se modificaron `AppointmentService`, `AppointmentDetailService` ni `ReminderService`. Ver [agent.md](../modules/agent.md).
+
+## ADR-017: Origen de la cita, recordatorios cada hora y descarte de respuestas desactualizadas
+
+- **Estado:** aceptada (spec 32; el responsable del proyecto pidió marcar el origen, lo que exige el cambio de esquema). Sustituye la programación diaria y la ventana de 12 h de ADR-013.
+- **Contexto:** el personal no distinguía las citas agendadas por WhatsApp; había citas confirmadas que nunca se recordaban; el agente enviaba respuestas a mensajes ya superados y podía dejar sin responder los que llegaban durante un turno.
+- **Decisión:**
+  - Columna `appointment.source` (`staff`/`whatsapp`, migración `0012`), fijada por el código. Las citas de WhatsApp siguen naciendo `pending`.
+  - Recordatorios cada hora de 07:00 a 20:00 con ventana de 24 h; un solo recordatorio por cita, de cualquier tipo.
+  - El recordatorio no se copia a la bandeja (la llenaría de conversaciones sin actividad del paciente): el agente lo consulta al responder.
+  - Las ráfagas se siguen resolviendo con `agent_job` en PostgreSQL (espera de 8 s y descarte de respuestas superadas). No se añade Valkey: no resolvería nada que la cola actual no cubra.
+- **Consecuencias:** `agent` depende de `ReminderService` (solo lectura). Una respuesta descartada consume una llamada al modelo; como máximo se descarta una seguida.
