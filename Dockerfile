@@ -2,7 +2,7 @@
 # ==========================================
 # ETAPA 1: BUILDER
 # ==========================================
-FROM python:3.14-slim AS builder
+FROM python:3.15-slim AS builder
 
 WORKDIR /app
 
@@ -16,7 +16,7 @@ RUN pip install --no-cache-dir --upgrade pip setuptools wheel && \
 # ==========================================
 # ETAPA 2: PRODUCCIÓN
 # ==========================================
-FROM python:3.14-slim AS production
+FROM python:3.15-slim AS production
 
 WORKDIR /app
 
