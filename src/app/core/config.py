@@ -62,7 +62,7 @@ class Settings(BaseSettings):
     agent_timeout_seconds: int = Field(default=60, gt=0)
     agent_max_tool_iterations: int = Field(default=6, gt=0)
     agent_history_messages: int = Field(default=30, gt=0)
-    agent_debounce_seconds: float = Field(default=3, ge=0)
+    agent_debounce_seconds: float = Field(default=8, ge=0)
     agent_max_attempts: int = Field(default=3, gt=0)
     agent_lock_timeout_seconds: int = Field(default=120, gt=0)
     agent_orphan_after_seconds: int = Field(default=60, gt=0)

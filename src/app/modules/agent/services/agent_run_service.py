@@ -30,10 +30,12 @@ from app.modules.agent.models.agent_job_model import AgentJob
 from app.modules.agent.repositories.agent_job_repository import AgentJobRepository
 from app.modules.agent.runtime.context_builder import build_input
 from app.modules.agent.runtime.conversation_agent import AgentResult, ConversationAgent
-from app.modules.agent.runtime.prompts import build_system_prompt
+from app.modules.agent.runtime.prompts import build_system_prompt, reminder_section
+from app.modules.agent.services.agent_context_service import AgentContextService
 from app.modules.agent.services.agent_dispatch_service import AgentDispatchService
 from app.modules.clinics.services.clinic_service import ClinicService
 from app.modules.conversations.conversation_constants import (
+    DIRECTION_INBOUND,
     HANDOFF_AGENT_ERROR,
     HANDOFF_REPEATED_FAILURE,
     HANDOFF_UNSUPPORTED_MEDIA,
@@ -41,12 +43,15 @@ from app.modules.conversations.conversation_constants import (
     SENDER_AI,
 )
 from app.modules.conversations.models.conversation_model import Conversation
+from app.modules.conversations.models.message_model import Message
 from app.modules.conversations.services.conversation_service import ConversationService
 from app.modules.conversations.services.message_service import MessageService
+from app.modules.reminders.services.reminder_service import ReminderService
 
 logger = logging.getLogger(__name__)
 
 RATE_WINDOW = timedelta(hours=1)
+SUPERSEDED = "superseded"  # respuesta descartada porque llegaron mensajes nuevos
 
 
 class ReplySender(Protocol):
@@ -77,6 +82,8 @@ class AgentRunService:
         self._conversations = ConversationService(session)
         self._messages = MessageService(session)
         self._dispatch = AgentDispatchService(session, settings)
+        self._context = AgentContextService(session)
+        self._reminders = ReminderService(session, time_zone=settings.app_timezone)
 
     # --- cola ---------------------------------------------------------------------------------
 
@@ -147,12 +154,16 @@ class AgentRunService:
         if not self._dispatch.is_agent_conversation(conversation):
             return self._skip(job, "not_agent_conversation")
 
-        messages = self._messages.recent(conversation.id, self._settings.agent_history_messages)
+        previous = self._jobs.previous(job)
+        messages = self._unanswered_last(
+            self._messages.recent(conversation.id, self._settings.agent_history_messages), previous
+        )
         data = build_input(messages)
         if data is None:
             return self._skip(job, "nothing_to_answer")
         data = dataclasses.replace(data, conversation_id=conversation.id)
         last = messages[-1]
+        job.trigger_message_id = last.id  # hasta dónde cubre este turno; lo usa el trabajo siguiente
 
         # Reglas fijas que no dependen del modelo (spec 29 §6.4).
         if last.message_type != MESSAGE_TYPE_TEXT:
@@ -166,9 +177,12 @@ class AgentRunService:
             return self._reply_and_handoff(job, conversation, last.id, TEXT_RATE_LIMIT, HANDOFF_REPEATED_FAILURE)
 
         started = utcnow()
+        changes_before = self._context.change_marker(conversation.id)
         try:
             system_prompt = build_system_prompt(
-                self._clinic_name(), datetime.now(ZoneInfo(self._settings.app_timezone)), self._prompt_sections
+                self._clinic_name(),
+                datetime.now(ZoneInfo(self._settings.app_timezone)),
+                [*self._prompt_sections, *self._reminder_context(conversation)],
             )
             result = self._agent.run(data, system_prompt)
             if not result.reply_text and not result.handoff:
@@ -187,7 +201,42 @@ class AgentRunService:
             )
             return self._skip(job, "handler_changed")
 
+        if self._is_superseded(previous, conversation.id, last.id, result, changes_before):
+            self._skip(job, SUPERSEDED)
+            return self._requeue_if_new_messages(conversation.id, last.id)
+
         self._deliver(job, conversation, last.id, result, elapsed_ms)
+
+    @staticmethod
+    def _unanswered_last(messages: list[Message], previous: AgentJob | None) -> list[Message]:
+        """Deja al final los mensajes que llegaron durante el turno anterior y que su respuesta no cubrió.
+
+        En el historial quedan antes de esa respuesta, así que parecerían ya contestados.
+        """
+        if previous is None or not messages or messages[-1].sender_type != SENDER_AI:
+            return messages
+        pending = [m for m in messages if m.direction == DIRECTION_INBOUND and m.id > previous.trigger_message_id]
+        return [m for m in messages if m not in pending] + pending
+
+    def _is_superseded(
+        self,
+        previous: AgentJob | None,
+        conversation_id: int,
+        covered_id: int,
+        result: AgentResult,
+        changes_before: tuple,
+    ) -> bool:
+        """El contacto escribió mientras el modelo trabajaba: la respuesta ya no corresponde (spec 32).
+
+        Se envía igualmente si deriva a personal, si el turno agendó o cambió una cita (el paciente debe
+        enterarse) o si ya se descartó la anterior: quien escribe sin parar no puede quedarse sin respuesta.
+        """
+        return (
+            not result.handoff
+            and self._messages.has_inbound_after(conversation_id, covered_id)
+            and self._context.change_marker(conversation_id) == changes_before
+            and (previous is None or previous.last_error != SUPERSEDED)
+        )
 
     # --- entrega ------------------------------------------------------------------------------
 
@@ -284,6 +333,10 @@ class AgentRunService:
         job.last_error = error[:255] if error else None
         self._jobs.add(job)
         self._session.commit()
+
+    def _reminder_context(self, conversation: Conversation) -> list[str]:
+        starts_at = self._reminders.recent_for_contact(conversation.person_id, conversation.external_contact_id)
+        return [reminder_section(starts_at)] if starts_at else []
 
     def _clinic_name(self) -> str:
         clinics, _ = ClinicService(self._session).list(None, True, "id", "asc", 1, 1)

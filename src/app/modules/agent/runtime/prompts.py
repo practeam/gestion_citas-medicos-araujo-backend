@@ -1,6 +1,6 @@
 """Prompt del sistema del agente. Versión controlada: cualquier cambio se prueba y se revisa.
 
-El prompt nunca contiene datos de pacientes. Las reglas críticas de seguridad no dependen de él: se aplican
+El prompt nunca contiene datos de pacientes, salvo la fecha y hora de una cita recién recordada a ese mismo número. Las reglas críticas de seguridad no dependen de él: se aplican
 en el código (spec 29 §11).
 """
 
@@ -8,7 +8,7 @@ from datetime import datetime
 
 from app.modules.conversations.conversation_constants import HANDOFF_REASONS
 
-PROMPT_VERSION = "29.1"
+PROMPT_VERSION = "32.0"
 
 _WEEKDAYS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 
@@ -58,6 +58,18 @@ Reprogramar una cita (una a la vez):
 - Si una cita no se puede cambiar (too_late, not_changeable, change_limit) explica con amabilidad y deriva con el motivo out_of_scope.
 - No cambias el procedimiento de una cita ni cobras ni reembolsas: deriva con el motivo out_of_scope.
 - Si una herramienta devuelve un código de error, sigue su message_for_model y no insistas más de una vez."""
+
+
+def reminder_section(starts_at_local: datetime) -> str:
+    """Contexto de un recordatorio reciente: sin él, un «sí» o «confirmo» del paciente no se entiende (spec 32)."""
+    return (
+        "Recordatorio reciente: a este número se le envió un recordatorio automático de su cita del "
+        f"{_WEEKDAYS[starts_at_local.weekday()]} {starts_at_local:%d/%m/%Y} a las {starts_at_local:%H:%M}. "
+        "Su mensaje puede ser una respuesta a ese recordatorio.\n"
+        "- Si indica que asistirá, agradécele y despídete; no pidas su DNI ni agendes otra cita.\n"
+        "- Si quiere cancelarla o cambiarla, identifícalo y sigue el flujo correspondiente.\n"
+        "- Si escribe por otro tema, atiéndelo con normalidad y no menciones el recordatorio."
+    )
 
 
 def build_system_prompt(clinic_name: str, now_local: datetime, extra_sections: list[str] | None = None) -> str:

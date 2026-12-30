@@ -19,8 +19,10 @@ from app.modules.agent.agent_constants import (
 from app.modules.agent.agent_dependencies import WhatsAppReplySender
 from app.modules.agent.repositories.agent_job_repository import AgentJobRepository
 from app.modules.agent.runtime.conversation_agent import AgentResult
+from app.modules.agent.services.agent_context_service import AgentContextService
 from app.modules.agent.services.agent_run_service import AgentRunService
 from app.modules.conversations.services.message_service import MessageService
+from app.modules.reminders.services.reminder_service import ReminderService
 from app.modules.whatsapp.services.outbound_service import OutboundService
 from app.modules.whatsapp.whatsapp_dependencies import get_whatsapp_settings
 from tests.integration.fakes import (
@@ -248,7 +250,7 @@ def test_the_reply_is_discarded_if_staff_takes_over_while_the_model_works(enable
     assert jobs(session_factory)[0]["status"] == "skipped"
 
 
-def test_messages_that_arrive_while_the_agent_works_get_a_new_job(enabled, session_factory, run, agent):
+def test_a_reply_is_superseded_when_messages_arrive_while_the_agent_works(enabled, session_factory, run, agent, whatsapp):
     deliver(enabled, [inbound_text(wamid(), "Hola")])
     conversation_id = conversation_of(enabled)["id"]
 
@@ -259,7 +261,67 @@ def test_messages_that_arrive_while_the_agent_works_get_a_new_job(enabled, sessi
     agent.during = new_message_arrives
     run()
     statuses = [job["status"] for job in jobs(session_factory)]
-    assert statuses == ["completed", "queued"]
+    assert statuses == ["skipped", "queued"] and whatsapp.sent == []
+    assert jobs(session_factory)[0]["last_error"] == "superseded"
+
+    run()  # sigue escribiendo: la segunda vez sí se responde, para no dejarlo sin respuesta
+    assert len(whatsapp.sent) == 1
+    assert [job["status"] for job in jobs(session_factory)] == ["skipped", "completed", "queued"]
+
+    agent.during = None
+    run()
+    assert len(whatsapp.sent) == 2 and agent.calls[-1][0].user_text == "una cosa más"
+    assert [job["status"] for job in jobs(session_factory)] == ["skipped", "completed", "completed"]
+
+
+@pytest.mark.parametrize("effect", ["booking", "handoff"])
+def test_a_reply_with_effects_is_sent_even_if_new_messages_arrive(enabled, session_factory, run, agent, whatsapp, effect):
+    deliver(enabled, [inbound_text(wamid(), "Sí, confirmo")])
+    conversation_id = conversation_of(enabled)["id"]
+
+    def during():
+        with session_factory() as session:
+            MessageService(session).record_inbound(conversation_id, "gracias", external_message_id=wamid())
+            if effect == "booking":
+                service = AgentContextService(session)
+                context = service.get(conversation_id)
+                context.bookings_today += 1
+                service.save(context)
+
+    agent.during = during
+    if effect == "handoff":
+        agent.script = [AgentResult(reply_text="Te atenderá una persona.", handoff=True, handoff_reason="complaint")]
+    run()
+    assert len(whatsapp.sent) == 1 and jobs(session_factory)[0]["status"] == "completed"
+    if effect == "booking":  # y el mensaje que llegó entretanto también se responde
+        agent.during = None
+        run()
+        assert len(whatsapp.sent) == 2 and agent.calls[-1][0].user_text == "gracias"
+
+
+def test_a_template_button_is_handled_as_text(enabled, session_factory, run, agent):
+    button = {"from": "51987654321", "id": wamid(), "timestamp": str(int(time.time())), "type": "button", "button": {"payload": "SI", "text": "Asistiré"}}
+    deliver(enabled, [button])
+    run()
+    conversation = conversation_of(enabled)
+    assert agent.calls[0][0].user_text == "Asistiré" and conversation["handler"] == "ai"
+    assert messages_of(enabled, conversation["id"])[0]["message_type"] == "text"
+
+
+def test_the_agent_knows_about_a_recent_reminder(enabled, session_factory, run, agent, monkeypatch):
+    seen = []
+
+    def recent(self, person_id, contact_id, now=None):
+        seen.append(contact_id)
+        return datetime(2026, 11, 12, 10, 0)
+
+    deliver(enabled, [inbound_text(wamid(), "Sí")])
+    run()
+    assert "Recordatorio reciente" not in agent.calls[0][1]
+    monkeypatch.setattr(ReminderService, "recent_for_contact", recent)
+    deliver(enabled, [inbound_text(wamid(), "Sí")])
+    run()
+    assert "jueves 12/11/2026 a las 10:00" in agent.calls[1][1] and seen == ["51987654321"]
 
 
 @pytest.mark.parametrize(

@@ -65,7 +65,7 @@ worker  → AgentRunService.process_queue → reclama el trabajo (atómico)
 ```
 
 1. **Enganche.** `WebhookService` notifica al puerto `InboundMessageListener` solo si el mensaje es nuevo (una reentrega de Meta no encola). El listener únicamente **encola**: el webhook nunca espera al modelo. Si encolar falla, el mensaje ya está guardado y el webhook responde 200.
-2. **Cola.** `agent_job` (un solo trabajo activo por conversación, garantizado por un índice único parcial). Una ráfaga de mensajes amplía el trabajo pendiente y reinicia la espera `AGENT_DEBOUNCE_SECONDS`: se responde una sola vez. Los mensajes que llegan mientras el agente trabaja producen un trabajo nuevo al terminar.
+2. **Cola.** `agent_job` (un solo trabajo activo por conversación, garantizado por un índice único parcial). Una ráfaga de mensajes amplía el trabajo pendiente y reinicia la espera `AGENT_DEBOUNCE_SECONDS`: se responde una sola vez. Si llegan mensajes mientras el agente trabaja, su respuesta se descarta (`superseded`) y se responde a todo junto en un trabajo nuevo. Se envía igualmente si deriva, si el turno agendó o cambió una cita, o si ya se descartó la anterior; en esos casos los mensajes nuevos se responden en el trabajo siguiente (spec 32).
 3. **Contexto.** Se reconstruye de `message` en cada turno; el agente no tiene memoria propia. Los mensajes del personal se marcan `[Personal de la clínica]`.
 4. **Reglas fijas** (código, sin modelo): un mensaje que no es texto (imagen, audio, documento, sticker…) se responde con un texto fijo y se deriva (`unsupported_media`); un mensaje vacío se ignora; superar `AGENT_MAX_REPLIES_PER_HOUR` deriva (`repeated_failure`).
 5. **Doble comprobación** del responsable: antes de ejecutar y antes de enviar. Si el personal tomó la conversación mientras el modelo trabajaba, la respuesta se **descarta** (`agent.reply_discarded`).
@@ -181,7 +181,7 @@ nombres y apellidos ────┘                                             
 
 - `AppointmentService.create` y `AppointmentDetailService.create` confirman por separado. Si un detalle falla tras crear la cita, se **cancela** la cita (no queda bloqueando agenda); hay un registro `cancelled`.
 - Al verificar por número, `conversation.person_id` pasa a la persona real para que la bandeja muestre su nombre.
-- No se marca el origen de la cita (agendada por el asistente): queda registrado solo en el log `agent.appointment_booked`.
+- La cita queda marcada con `source = whatsapp` (spec 32) para que el personal la distinga y la confirme. Ver [appointments.md](appointments.md).
 - Documento de identidad admitido: DNI de 8 dígitos. Otros documentos se registran por el personal.
 
 ### Pruebas

@@ -36,6 +36,15 @@ class AgentJobRepository:
             )
         ).first()
 
+    def previous(self, job: AgentJob) -> AgentJob | None:
+        """El trabajo anterior de la misma conversación."""
+        return self._session.scalars(
+            select(AgentJob)
+            .where(AgentJob.conversation_id == job.conversation_id, AgentJob.id < job.id)
+            .order_by(AgentJob.id.desc())
+            .limit(1)
+        ).first()
+
     def list_due_ids(self, now: datetime, limit: int) -> list[int]:
         return list(
             self._session.scalars(

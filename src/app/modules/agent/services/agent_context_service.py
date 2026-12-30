@@ -35,6 +35,19 @@ class AgentContextService:
         self._session.add(context)
         self._session.commit()
 
+    def change_marker(self, conversation_id: int) -> tuple:
+        """Huella de lo agendado, cancelado o reprogramado: si cambia durante un turno, el turno tuvo efectos.
+
+        Lee columnas (no la entidad) para ver lo que confirmaron las herramientas en sus propias sesiones.
+        """
+        row = self._session.execute(
+            select(
+                ConversationAgentContext.bookings_day, ConversationAgentContext.bookings_today,
+                ConversationAgentContext.changes_day, ConversationAgentContext.changes_today,
+            ).where(ConversationAgentContext.conversation_id == conversation_id)
+        ).first()  # fmt: skip
+        return tuple(row) if row else (None, 0, None, 0)
+
     def _find(self, conversation_id: int) -> ConversationAgentContext | None:
         return self._session.scalars(
             select(ConversationAgentContext).where(ConversationAgentContext.conversation_id == conversation_id)
