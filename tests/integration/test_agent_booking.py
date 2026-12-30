@@ -667,3 +667,33 @@ def test_the_strands_agent_runs_the_booking_tools_end_to_end(env):
     # el modelo recibió el resultado de la herramienta en su segundo turno: solo el primer nombre, nada más
     tool_result = model.seen[1][-1]["content"][0]["toolResult"]["content"][0]["text"]
     assert '"verified"' in tool_result and "Quispe" not in tool_result and DNI not in tool_result
+
+
+# --- origen de la cita (spec 32) ----------------------------------------------------------------------
+
+
+def test_whatsapp_appointments_are_pending_marked_and_filterable(env):
+    env.person()
+    conv = env.conversation()
+    env.identify(conv)
+    slot = env.slots(conv).data["slots"][0]
+    assert env.book(conv, slot["slot_id"]).code == "booked"
+    (booked,) = env.appointments()
+    assert (booked["status"], booked["source"]) == ("pending", "whatsapp")
+
+    starts = datetime.combine(next_workday(5), datetime.min.time(), tzinfo=LIMA) + timedelta(hours=10)
+    body = {
+        "patient_id": booked["patient_id"], "staff_member_id": env.staff,
+        "starts_at": starts.isoformat(), "ends_at": (starts + timedelta(minutes=30)).isoformat(),
+    }  # fmt: skip
+    manual = ok(env.client.post("/api/v1/appointments", json=body), 201)
+    assert manual["source"] == "staff"
+    assert env.client.post("/api/v1/appointments", json={**body, "source": "whatsapp"}).status_code == 422  # no lo fija el cliente
+
+    pending = ok(env.client.get("/api/v1/appointments?status=pending&source=whatsapp"))
+    assert [item["id"] for item in pending["items"]] == [booked["id"]] and pending["total"] == 1
+    assert env.client.get("/api/v1/appointments?source=otro").status_code == 422
+
+    confirmed = ok(env.client.patch(f"/api/v1/appointments/{booked['id']}/status", json={"status": "confirmed"}))
+    assert (confirmed["status"], confirmed["source"]) == ("confirmed", "whatsapp")  # conserva su origen
+    assert ok(env.client.get("/api/v1/appointments?status=pending&source=whatsapp"))["total"] == 0

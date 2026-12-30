@@ -6,6 +6,7 @@ from app.modules.appointments.appointment_dependencies import get_appointment_se
 from app.modules.appointments.schemas.appointment_schemas import (
     AppointmentCreateRequest,
     AppointmentResponse,
+    AppointmentSource,
     AppointmentStatus,
     AppointmentStatusRequest,
     AppointmentUpdateRequest,
@@ -33,13 +34,14 @@ class ListFilters:
         self,
         page_params: PageParams = Depends(),
         status: AppointmentStatus | None = Query(default=None),
+        source: AppointmentSource | None = Query(default=None, description="Origen: `whatsapp` (agendada por el paciente) o `staff`"),
         starts_from: UTCDatetime | None = Query(default=None, description="Citas que empiezan desde este instante"),
         starts_to: UTCDatetime | None = Query(default=None, description="Citas que empiezan antes de este instante"),
         sort_by: Literal["id", "starts_at", "created_at"] = Query(default="starts_at"),
         order: SortOrder = Query(default="asc"),
     ) -> None:
         self.kwargs = {
-            "status": status, "starts_from": starts_from, "starts_to": starts_to,
+            "status": status, "source": source, "starts_from": starts_from, "starts_to": starts_to,
             "sort_by": sort_by, "order": order, "page": page_params.page, "page_size": page_params.page_size,
         }  # fmt: skip
         self.page_params = page_params
@@ -73,7 +75,7 @@ def create_appointment(
     "/appointments",
     dependencies=[require_permission("appointment.read")],
     response_model=AppointmentList,
-    summary="Listar citas (filtros por paciente, personal, estado y rango de inicio)",
+    summary="Listar citas (filtros por paciente, personal, estado, origen y rango de inicio)",
     responses=error_responses(401, 403, 422, 500),
 )
 def list_appointments(

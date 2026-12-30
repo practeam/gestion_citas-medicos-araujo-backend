@@ -60,6 +60,7 @@ class AppointmentRepository:
         order: SortOrder,
         offset: int,
         limit: int,
+        source: str | None = None,
     ) -> tuple[list[Appointment], int]:
         statement = select(Appointment)
         if patient_id is not None:
@@ -68,6 +69,8 @@ class AppointmentRepository:
             statement = statement.where(Appointment.staff_member_id == staff_member_id)
         if status is not None:
             statement = statement.where(Appointment.status == status)
+        if source is not None:
+            statement = statement.where(Appointment.source == source)
         if starts_from is not None:
             statement = statement.where(Appointment.starts_at >= starts_from)
         if starts_to is not None:

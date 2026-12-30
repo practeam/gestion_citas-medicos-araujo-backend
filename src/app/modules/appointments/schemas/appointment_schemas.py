@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.shared.schemas.temporal import UTCDatetime
 
 AppointmentStatus = Literal["pending", "confirmed", "completed", "cancelled"]
+AppointmentSource = Literal["staff", "whatsapp"]
 
 
 class AppointmentCreateRequest(BaseModel):
@@ -62,5 +63,6 @@ class AppointmentResponse(BaseModel):
     ends_at: datetime
     status: str
     reason: str | None
+    source: AppointmentSource = Field(description="Origen: `whatsapp` si la agendó el paciente por el asistente; `staff` si la registró el personal")
     created_at: datetime
     updated_at: datetime

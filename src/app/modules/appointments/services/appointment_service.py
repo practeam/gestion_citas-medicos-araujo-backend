@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.modules.appointments.appointment_constants import (
     ALLOWED_TRANSITIONS,
     BLOCKING_STATUSES,
+    SOURCE_STAFF,
     STATUS_PENDING,
 )
 from app.modules.appointments.appointment_exceptions import (
@@ -67,10 +68,11 @@ class AppointmentService:
         order: SortOrder,
         page: int,
         page_size: int,
+        source: str | None = None,
     ) -> tuple[list[Appointment], int]:
         return self._repository.list(
             patient_id, staff_member_id, status, starts_from, starts_to, sort_by, order,
-            (page - 1) * page_size, page_size,
+            (page - 1) * page_size, page_size, source,
         )  # fmt: skip
 
     def list_for_patient(self, patient_id: int, **filters: Any) -> tuple[list[Appointment], int]:
@@ -84,7 +86,13 @@ class AppointmentService:
     # --- escritura ----------------------------------------------------------------------------
 
     def create(
-        self, patient_id: int, staff_member_id: int, starts_at: datetime, ends_at: datetime, reason: str | None
+        self,
+        patient_id: int,
+        staff_member_id: int,
+        starts_at: datetime,
+        ends_at: datetime,
+        reason: str | None,
+        source: str = SOURCE_STAFF,
     ) -> Appointment:
         self._ensure_valid_interval(starts_at, ends_at)
         self._ensure_patient_allowed(patient_id)
@@ -98,12 +106,13 @@ class AppointmentService:
             ends_at=ends_at,
             status=STATUS_PENDING,
             reason=reason,
+            source=source,
         )
         self._repository.add(appointment)
         self._session.commit()
         logger.info(
             "Appointment created",
-            extra={"event": "appointment.created", "appointment_id": appointment.id},
+            extra={"event": "appointment.created", "appointment_id": appointment.id, "source": source},
         )
         return appointment
 

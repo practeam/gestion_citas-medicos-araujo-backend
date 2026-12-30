@@ -30,6 +30,7 @@ from app.modules.agent.services.slot_token import (
 )
 from app.modules.agent.services.tool_result import ToolResult, failure, local_parts, success
 from app.modules.appointments.appointment_constants import (
+    SOURCE_WHATSAPP,
     BLOCKING_STATUSES,
     STATUS_CANCELLED,
     STATUS_CONFIRMED,
@@ -445,7 +446,9 @@ class BookingService:
         """Cita + detalles. Los servicios existentes confirman por separado: si un detalle falla se cancela la cita."""
         try:
             self._staff.ensure_can_receive_work(slot.staff_member_id)
-            appointment = self._appointments.create(patient_id, slot.staff_member_id, slot.starts_at, slot.ends_at, reason)
+            appointment = self._appointments.create(
+                patient_id, slot.staff_member_id, slot.starts_at, slot.ends_at, reason, source=SOURCE_WHATSAPP
+            )
         except (AppointmentOverlapError, AppointmentOutsideAvailabilityError):
             self._session.rollback()
             return failure("slot_taken", "Ese horario ya no está disponible. Busca horarios de nuevo y ofrece otros.")

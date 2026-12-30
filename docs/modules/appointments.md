@@ -6,7 +6,7 @@ Citas de un paciente con un miembro del personal (spec 17) y sus detalles de pro
 
 ## Persistencia
 
-`appointment` y `appointment_detail` (modelo original, sin cambios de esquema). `starts_at`/`ends_at` se guardan como instante UTC.
+`appointment` y `appointment_detail` (modelo original, más `appointment.source`, spec 32, migración `0012`). `starts_at`/`ends_at` se guardan como instante UTC.
 
 ## Endpoints (prefijo `/api/v1`)
 
@@ -22,7 +22,7 @@ Citas de un paciente con un miembro del personal (spec 17) y sus detalles de pro
 | GET/POST | `/appointments/{appointment_id}/details` | 200 / 201 | 404, 409, 422 |
 | PATCH/DELETE | `/appointments/{appointment_id}/details/{detail_id}` | 200 | 404, 409, 422 |
 
-Listados: `status`, `starts_from`/`starts_to` (con zona horaria), `patient_id`, `staff_member_id`, `sort_by` (`id`, `starts_at`, `created_at`), paginación. No existe `DELETE` de citas: se cancelan.
+Listados: `status`, `source`, `starts_from`/`starts_to` (con zona horaria), `patient_id`, `staff_member_id`, `sort_by` (`id`, `starts_at`, `created_at`), paginación. No existe `DELETE` de citas: se cancelan.
 
 ## Validaciones de una cita nueva
 
@@ -41,6 +41,17 @@ Crear o reprogramar toma primero un bloqueo sobre la fila del `staff_member` (`S
 | `completed`, `cancelled` | ninguno |
 
 `pending` y `confirmed` bloquean agenda (valor por defecto de la spec; **pendiente de confirmar** que `pending` deba bloquear). Las completadas y canceladas no se editan ni se reactivan; para volver a agendar se crea una cita nueva. `PATCH /appointments/{id}` no cambia el estado.
+
+## Origen (spec 32)
+
+`source` indica quién registró la cita: `whatsapp` (el paciente, por el asistente) o `staff` (el personal, por la API). Lo fija el código: el cliente no puede enviarlo (422) y no cambia al confirmar ni reprogramar. Las citas de WhatsApp nacen `pending` y el personal las confirma:
+
+```
+GET   /api/v1/appointments?status=pending&source=whatsapp    # por confirmar
+PATCH /api/v1/appointments/{id}/status  {"status": "confirmed"}
+```
+
+Las citas anteriores a la migración quedan en `staff`, también las que agendó el asistente, porque no se guardaba su origen.
 
 ## Reprogramación
 
