@@ -19,6 +19,12 @@ class WebhookText(_Lenient):
     body: str = ""
 
 
+class WebhookButton(_Lenient):
+    """Respuesta rápida de una plantilla (p. ej. los botones del recordatorio)."""
+
+    text: str = ""
+
+
 class WebhookMedia(_Lenient):
     id: str | None = None
     mime_type: str | None = None
@@ -35,6 +41,7 @@ class WebhookMessage(_Lenient):
     timestamp: str | None = None
     type: str = "unknown"
     text: WebhookText | None = None
+    button: WebhookButton | None = None
     image: WebhookMedia | None = None
     audio: WebhookMedia | None = None
     document: WebhookMedia | None = None

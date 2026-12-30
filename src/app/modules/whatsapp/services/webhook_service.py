@@ -234,6 +234,8 @@ class WebhookService:
     def _content_of(message: WebhookMessage) -> tuple[str, str, MediaInfo | None]:
         if message.type == MESSAGE_TYPE_TEXT and message.text is not None:
             return message.text.body, MESSAGE_TYPE_TEXT, None
+        if message.type == "button" and message.button is not None and message.button.text.strip():
+            return message.button.text, MESSAGE_TYPE_TEXT, None  # equivale a que el contacto lo escribiera
         if message.type in MEDIA_MESSAGE_TYPES:
             media: WebhookMedia | None = getattr(message, message.type)
             mime = base_mime(media.mime_type) if media else ""
